@@ -12,7 +12,7 @@ body.lock{overflow:hidden}
 button{font:inherit;cursor:pointer}
 select,input{font:inherit}
 #app.busy button,#app.busy select{pointer-events:none;opacity:.6}
-#app.busy .top::after{content:"";position:absolute;left:0;bottom:0;height:3px;width:40%;background:var(--orange);animation:bar 1s linear infinite}
+#app.sync .top::after,#app.busy .top::after{content:"";position:absolute;left:0;bottom:0;height:3px;width:40%;background:var(--orange);animation:bar 1s linear infinite}
 @keyframes bar{from{transform:translateX(-100%)}to{transform:translateX(250%)}}
 
 /* En-tête */
@@ -42,6 +42,7 @@ main{max-width:1200px;margin:0 auto;padding:16px}
 .row.past{opacity:.55}
 .act{font-weight:700}.sub{color:var(--mut);font-size:13px;text-transform:uppercase;margin-top:2px}
 .tag{display:inline-block;font-size:11px;font-weight:700;border-radius:6px;padding:1px 6px;margin-left:6px;vertical-align:middle;text-transform:none}
+.dot{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:7px;vertical-align:1px;flex:none}.dot.ok{background:#22a55a;box-shadow:0 0 0 3px #dcf3e5}.dot.ko{background:var(--red);box-shadow:0 0 0 3px #fbe1e1}
 .tag.in{background:#e3f5ea;color:var(--green)}.tag.cl{background:#fde8e8;color:var(--red)}.tag.cli{background:#e8eefb;color:var(--navy)}
 .badge{display:inline-block;min-width:58px;text-align:center;border-radius:999px;padding:3px 10px;font-weight:700;font-size:14px}
 .badge.full{background:#d9f6f1;color:#0f8a7c}.badge.part{background:#fff1dc;color:#c27400}.badge.empty{background:#fde8e8;color:var(--red)}
@@ -182,6 +183,9 @@ function badgesHTML(p){
   if(q.co2Absent) h += '<span class="qb ko">CO2 absent</span>';
   return h;
 }
+const dotHTML = p => isClosed(p)
+  ? `<span class="dot ko" title="${esc(p.statut)}" aria-label="${esc(p.statut)}"></span>`
+  : '<span class="dot ok" title="Ouvert" aria-label="Ouvert"></span>';
 const initials = i => ((i.prenom||'')[0]||'') + ((i.nom||'')[0]||'');
 // Met en valeur les initiales qui forment l'acronyme (G, P, S)
 const acro = t => esc(t).replace(/(^|\s)([A-ZÀ-Ý])/g, '$1<b>$2</b>');
@@ -223,23 +227,45 @@ function handleErr(e){
   toast(m,'err');
 }
 
-async function call(action, payload, okMsg){
-  if(S.busy) return;
-  S.busy = true; $app.classList.add('busy');
+const KEY_DATA = 'gps_donnees', KEY_NAMES = 'gps_noms';
+function setData(d){ S.data = d; if(S.session) store.set(KEY_DATA, {userId:S.session.userId, data:d}); }
+
+// Action avec affichage immédiat : on modifie l'écran tout de suite (optimiste),
+// le serveur confirme en arrière-plan ; en cas de refus on revient en arrière.
+async function call(action, payload, okMsg, optimiste){
+  if(S.busy){ toast('Patiente, enregistrement en cours…'); return; }
+  S.busy = true; $app.classList.add('sync');
+  const avant = JSON.stringify(S.data);
+  if(optimiste){ try{ optimiste(S.data); }catch(e){} S.confirm = null; render(); }
   try{
     const j = await api(action, Object.assign(auth(), payload || {}));
-    S.data = j.data;
+    setData(j.data);
     if(okMsg) toast(okMsg,'ok');
-  }catch(e){ handleErr(e); }
-  finally{ S.busy = false; $app.classList.remove('busy'); S.confirm = null; if(S.data) render(); }
+  }catch(e){ S.data = JSON.parse(avant); handleErr(e); }
+  finally{ S.busy = false; $app.classList.remove('sync'); S.confirm = null; if(S.data) render(); }
+}
+
+// Rafraîchit en arrière-plan sans bloquer l'écran
+async function refreshSilencieux(){
+  if(S.busy) return;
+  $app.classList.add('sync');
+  const sess = S.session;
+  try{ const j = await api('data', auth()); if(!S.busy && S.session === sess){ setData(j.data); render(); } }
+  catch(e){ if(S.session === sess) handleErr(e); }
+  finally{ $app.classList.remove('sync'); }
 }
 
 /* ═════════ Démarrage / connexion ═════════ */
 async function init(){
   S.session = store.get(KEY);
   if(S.session){
+    const c = store.get(KEY_DATA);
+    if(c && c.userId === S.session.userId && c.data){
+      // Affichage instantané de la dernière version connue, puis mise à jour
+      S.data = c.data; render(); refreshSilencieux(); return;
+    }
     $app.innerHTML = '<div class="empty-state">Chargement…</div>';
-    try{ S.data = (await api('data', auth())).data; render(); return; }
+    try{ setData((await api('data', auth())).data); render(); return; }
     catch(e){ S.session = null; store.del(KEY); if(!String(e.message).startsWith('AUTH:')) toast(e.message,'err'); }
   }
   showLogin();
@@ -247,13 +273,18 @@ async function init(){
 
 async function showLogin(){
   S.data = null; S.open = null; document.body.classList.remove('lock');
-  if(!S.names){
-    $app.innerHTML = '<div class="login"><div class="lcard">Chargement de la liste…</div></div>';
-    try{ S.names = (await api('names')).names; }
-    catch(e){
-      $app.innerHTML = `<div class="login"><div class="lcard"><h1>Oups</h1><p>${esc(e.message)}</p><button class="btn" data-a="retry">Réessayer</button></div></div>`;
-      return;
-    }
+  if(!S.names) S.names = store.get(KEY_NAMES);
+  if(S.names){
+    // Liste en mémoire : affichage immédiat, mise à jour discrète
+    render();
+    api('names').then(j => { S.names = j.names; store.set(KEY_NAMES, j.names); if(!S.data && !S.busy) render(); }).catch(() => {});
+    return;
+  }
+  $app.innerHTML = '<div class="login"><div class="lcard">Chargement de la liste…</div></div>';
+  try{ S.names = (await api('names')).names; store.set(KEY_NAMES, S.names); }
+  catch(e){
+    $app.innerHTML = `<div class="login"><div class="lcard"><h1>Oups</h1><p>${esc(e.message)}</p><button class="btn" data-a="retry">Réessayer</button></div></div>`;
+    return;
   }
   render();
 }
@@ -268,22 +299,24 @@ async function doLogin(){
     const j = await api('data', {userId:id, pin});
     S.session = {userId:id, pin};
     store.set(KEY, S.session);
-    S.data = j.data;
+    setData(j.data);
     toast('Bonjour ' + S.data.user.prenom + ' !','ok');
   }catch(e){ toast(e.message.replace(/^AUTH:\s*/,''),'err'); }
   finally{ S.busy = false; $app.classList.remove('busy'); render(); }
 }
 
 function logout(){
-  S.session = null; store.del(KEY);
+  S.session = null; store.del(KEY); store.del(KEY_DATA);
   showLogin();
 }
 
 /* ═════════ Rendu ═════════ */
 function render(){
   if(!S.data){ $app.innerHTML = loginHTML(); return; }
+  const focusQ = document.activeElement && document.activeElement.id === 'q';
   $app.innerHTML = mainHTML() + modalHTML();
   document.body.classList.toggle('lock', !!S.open);
+  if(focusQ){ const q = document.getElementById('q'); q.focus(); q.setSelectionRange(q.value.length, q.value.length); }
 }
 
 function demoBanner(){
@@ -347,7 +380,7 @@ function listHTML(){
     const n = p.inscrits.length, mine = isMine(p);
     const cls = n >= p.quota ? 'full' : n === 0 ? 'empty' : 'part';
     html += `<div class="row grid ${mine?'mine':''} ${isPast(p)?'past':''}" data-a="open" data-id="${esc(p.id)}">
-      <div class="c-act"><div class="act">${esc(p.activite)}${mine?'<span class="tag in">Inscrit·e</span>':''}${isClosed(p)?`<span class="tag cl">${esc(p.statut)}</span>`:''}${p.client?'<span class="tag cli">Client</span>':''}</div><div class="sub">${esc(p.ville)}</div></div>
+      <div class="c-act"><div class="act">${dotHTML(p)}${esc(p.activite)}${mine?'<span class="tag in">Inscrit·e</span>':''}${p.client?'<span class="tag cli">Client</span>':''}</div><div class="sub">${esc(p.ville)}</div></div>
       <div class="c-lieu">${esc(p.lieu)}</div>
       <div class="c-date">${esc(dateTxt(p))}</div>
       <div class="c-hor">${esc(p.horaire)}</div>
@@ -420,7 +453,7 @@ function modalHTML(){
   return `<div class="overlay" data-a="close-bg"><div class="modal" role="dialog" aria-modal="true">
     <button class="close" data-a="close" aria-label="Fermer">×</button>
     <h2>${esc(p.activite)}</h2>
-    <div class="meta"><span>📍 ${esc(p.lieu)}${p.ville?', '+esc(p.ville):''}</span><span>📅 ${esc(dateTxt(p))}</span><span>🕒 ${esc(p.horaire)}</span><span>ID ${esc(p.ref||p.id)}</span>${p.client?'<span>Client</span>':''}${isClosed(p)?`<span class="warn">${esc(p.statut)}</span>`:''}</div>
+    <div class="meta"><span>📍 ${esc(p.lieu)}${p.ville?', '+esc(p.ville):''}</span><span>📅 ${esc(dateTxt(p))}</span><span>🕒 ${esc(p.horaire)}</span><span>ID ${esc(p.ref||p.id)}</span>${p.client?'<span>Client</span>':''}<span>${dotHTML(p)}${esc(isClosed(p) ? p.statut : 'Ouvert')}</span></div>
     <div class="mq">${badgesHTML(p)}</div>
     ${p.infos?`<div class="infos">${esc(p.infos)}</div>`:''}
     <div class="counts"><div class="cnt"><b>${p.quota}</b>Requis</div><div class="cnt"><b>${n}</b>Inscrits</div><div class="cnt"><b style="color:${libres>0?'var(--orange)':'var(--green)'}">${Math.max(libres,0)}</b>Places libres</div></div>
@@ -440,24 +473,34 @@ $app.addEventListener('click', e => {
     case 'retry': showLogin(); break;
     case 'login': doLogin(); break;
     case 'logout': logout(); break;
-    case 'refresh': call('data', {}, 'À jour'); break;
+    case 'refresh': refreshSilencieux(); break;
     case 'filtre': S.filtre = el.dataset.v; render(); break;
     case 'open': S.open = el.dataset.id; S.confirm = null; render(); break;
     case 'close': case 'close-bg': S.open = null; S.confirm = null; render(); break;
     case 'inscrire': {
-      call('inscrire', {posteId:S.open}, 'Inscription enregistrée');
+      const u = S.data.user, id = S.open;
+      call('inscrire', {posteId:id}, 'Inscription enregistrée', d => {
+        d.postes.find(p => p.id === id).inscrits.push({id:u.id, nom:u.nom, prenom:u.prenom, telephone:u.telephone||'', fonction:u.fonction, mineur:u.mineur});
+      });
       break;
     }
     case 'ajouter': {
       const sid = document.getElementById('addSec').value;
       if(!sid){ toast('Choisis un secouriste','err'); return; }
-      call('inscrire', {posteId:S.open, secouristeId:sid, fonction:document.getElementById('addFn').value}, 'Secouriste inscrit·e');
+      const fn = document.getElementById('addFn').value, id = S.open;
+      const sc = (S.data.secouristes||[]).find(x => x.id === sid) || {};
+      call('inscrire', {posteId:id, secouristeId:sid, fonction:fn}, 'Secouriste inscrit·e', d => {
+        d.postes.find(p => p.id === id).inscrits.push({id:sid, nom:sc.nom||'', prenom:sc.prenom||'', telephone:'', fonction:fn, mineur:!!sc.mineur});
+      });
       break;
     }
     case 'desinscrire': {
       const k = el.dataset.k;
       if(S.confirm !== k){ S.confirm = k; render(); setTimeout(() => { if(S.confirm === k){ S.confirm = null; if(S.data) render(); } }, 4000); return; }
-      call('desinscrire', {posteId:S.open, secouristeId:el.dataset.sid}, 'Désinscription enregistrée');
+      const sid = el.dataset.sid, id = S.open;
+      call('desinscrire', {posteId:id, secouristeId:sid}, 'Désinscription enregistrée', d => {
+        const p = d.postes.find(x => x.id === id); p.inscrits = p.inscrits.filter(i => i.id !== sid);
+      });
       break;
     }
   }
@@ -467,7 +510,12 @@ $app.addEventListener('change', e => {
   const t = e.target;
   if(t.id === 'who'){ S.loginId = t.value; render(); const p = document.getElementById('pin'); if(p) p.focus(); }
   else if(t.id === 'passes'){ S.passes = t.checked; document.getElementById('list').innerHTML = listHTML(); }
-  else if(t.dataset.a === 'fonction'){ call('fonction', {posteId:S.open, secouristeId:t.dataset.sid, fonction:t.value}, 'Fonction modifiée'); }
+  else if(t.dataset.a === 'fonction'){
+    const sid = t.dataset.sid, id = S.open, fn = t.value;
+    call('fonction', {posteId:id, secouristeId:sid, fonction:fn}, 'Fonction modifiée', d => {
+      const i = d.postes.find(x => x.id === id).inscrits.find(x => x.id === sid); if(i) i.fonction = fn;
+    });
+  }
   else if(t.id === 'addSec'){
     const s = (S.data.secouristes||[]).find(x => x.id === t.value);
     if(s && S.data.fonctions.includes(s.fonction)) document.getElementById('addFn').value = s.fonction;
