@@ -33,7 +33,7 @@ main{max-width:1200px;margin:0 auto;padding:16px}
 .chip.on{background:var(--navy);border-color:var(--navy);color:#fff}
 #q{flex:1;min-width:170px;padding:9px 12px;border:1px solid var(--line);border-radius:10px;background:#fff}
 .sw{display:flex;gap:6px;align-items:center;color:var(--mut);font-size:14px;cursor:pointer}
-.grid{display:grid;grid-template-columns:minmax(0,2.3fr) minmax(0,1.3fr) minmax(0,1.8fr) 110px 90px 52px;gap:12px;align-items:center}
+.grid{display:grid;grid-template-columns:minmax(0,2.2fr) minmax(0,1.2fr) minmax(0,1.7fr) 100px 80px 128px 52px;gap:12px;align-items:center}
 .thead{padding:10px 18px 0;color:var(--mut);font-size:13px;font-weight:600}
 .month{margin:18px 4px 8px;font-weight:700;color:var(--navy);text-transform:capitalize}
 .row{background:#fff;border-radius:var(--r);padding:12px 16px;margin-bottom:8px;border:1px solid var(--line);border-left:4px solid transparent;cursor:pointer;transition:box-shadow .15s}
@@ -49,7 +49,11 @@ main{max-width:1200px;margin:0 auto;padding:16px}
 .go.in{background:var(--green)}
 .empty-state{text-align:center;color:var(--mut);padding:50px 10px}
 .c-act{grid-area:act}.c-lieu{grid-area:lieu}.c-date{grid-area:date}.c-hor{grid-area:hor}.c-ins{grid-area:ins}.c-go{grid-area:go}
-.grid{grid-template-areas:"act lieu date hor ins go"}
+.grid{grid-template-areas:"act lieu date hor ins qta go"}
+.c-qta{grid-area:qta;display:flex;flex-wrap:wrap;gap:4px}
+.qb{display:inline-block;font-size:11.5px;font-weight:700;border-radius:6px;padding:2px 7px;white-space:nowrap}
+.qb.ok{background:#e3f5ea;color:var(--green)}.qb.warn{background:#fff1dc;color:#c27400}.qb.ko{background:#fde8e8;color:var(--red)}.qb.fo{background:#e8eefb;color:var(--navy)}
+.mq{display:flex;gap:6px;flex-wrap:wrap;margin-top:10px}
 
 /* Fenêtre détail */
 .overlay{position:fixed;inset:0;background:rgba(15,25,45,.45);display:flex;align-items:flex-start;justify-content:center;padding:40px 16px;overflow:auto;z-index:20}
@@ -62,7 +66,7 @@ main{max-width:1200px;margin:0 auto;padding:16px}
 .cnt{flex:1;background:var(--bg);border-radius:10px;padding:8px;text-align:center;font-size:13px;color:var(--mut)}
 .cnt b{display:block;font-size:22px;color:var(--navy)}
 .ilist .it{display:grid;grid-template-columns:36px minmax(0,1.7fr) minmax(0,1fr) minmax(0,1.4fr) auto;grid-template-areas:"av nm tel fn x";gap:6px 10px;align-items:center;padding:9px 0;border-bottom:1px solid var(--line)}
-.ilist .it.me{background:#f2fbf5;margin:0 -10px;padding:9px 10px;border-radius:8px}
+.ilist .it.moi{background:#f2fbf5;margin:0 -10px;padding:9px 10px;border-radius:8px}
 .av{grid-area:av;width:36px;height:36px;border-radius:50%;background:#dfe6f3;color:var(--navy);display:grid;place-items:center;font-weight:700;font-size:13px}
 .nm{grid-area:nm;font-weight:600}.tel{grid-area:tel}.fn{grid-area:fn}.ix{grid-area:x;text-align:right}
 .tel a{color:var(--txt);text-decoration:none}
@@ -99,7 +103,8 @@ select{padding:8px 10px;border:1px solid var(--line);border-radius:8px;backgroun
   .top{padding:10px 12px;gap:8px}.brand small{display:none}.me-role{display:none}.brand>div{min-width:0}.tdesc{display:none}.brand b{font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.cross{width:30px;height:30px;font-size:18px}
   main{padding:10px}
   .thead{display:none}
-  .grid{grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"act ins" "lieu ins" "date go" "hor go";gap:3px 12px}
+  .grid{grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"act ins" "lieu ins" "date go" "hor go" "qta qta";gap:3px 12px}
+  .c-qta{margin-top:4px}
   .c-lieu,.c-date,.c-hor{font-size:14px;color:var(--mut)}
   .c-ins,.c-go{justify-self:end}
   .overlay{padding:0;align-items:flex-end}
@@ -116,7 +121,7 @@ select{padding:8px 10px;border:1px solid var(--line);border-radius:8px;backgroun
 const CONFIG = {
   // Colle ici l'URL de ton déploiement Apps Script (se termine par /exec).
   // Laisse vide pour le mode démo.
-  SCRIPT_URL: '',
+  SCRIPT_URL: 'https://script.google.com/macros/s/AKfycbzBuR1t-2Pi-nbEz7nUcfMKSQk7hPURKL8QMuFtwKCSS84kCnE5lycqS9hyEd5ETH9L/exec',
   TITRE: 'GPS',
   DESCRIPTIF: 'Gestion des Postes de Secours',
   SOUS_TITRE: 'Croix Blanche Strasbourg',
@@ -140,12 +145,43 @@ function fmtDate(iso){
   const [y,m,d] = iso.slice(0,10).split('-').map(Number);
   return new Date(y,m-1,d).toLocaleDateString('fr-FR',{weekday:'long',day:'numeric',month:'long',year:'numeric'});
 }
-const dateTxt = p => (p.dateFin && p.dateFin !== p.dateDebut) ? fmtDate(p.dateDebut)+' au '+fmtDate(p.dateFin) : fmtDate(p.dateDebut);
+const dateTxt = p => !p.dateDebut ? (p.dateTexte||'') : (p.dateFin && p.dateFin !== p.dateDebut) ? fmtDate(p.dateDebut)+' au '+fmtDate(p.dateFin) : fmtDate(p.dateDebut);
 const isPast = p => (p.dateFin || p.dateDebut || '') < today();
 const isMine = p => p.inscrits.some(i => i.id === S.data.user.id);
 const isClosed = p => /ferm|annul|complet/i.test(p.statut || '');
 const rank = f => { const i = S.data.fonctions.indexOf(f); return i < 0 ? 99 : i; };
 const startKey = p => { const m = String(p.horaire||'').match(/(\d{1,2})\s*[:hH]\s*(\d{2})?/); return (p.dateDebut||'') + ' ' + (m ? m[1].padStart(2,'0')+':'+(m[2]||'00') : '00:00'); };
+const CHEFS = ['CO2','CO1'];
+const isChef = f => CHEFS.includes(f);
+// Besoins d'un poste : CO2 à partir du seuil, sinon un CO1 fait office de chef de poste
+function quotas(p){
+  const r = S.data.regles || {}, seuil = r.seuilCO2 || 8, min1 = r.minCO1 || 4;
+  const besoinCO2 = !p.formation && p.quota >= seuil ? 1 : 0, besoinCO1 = !p.formation && p.quota >= min1 ? 1 : 0;
+  const n = f => p.inscrits.filter(i => i.fonction === f).length;
+  const co2 = n('CO2'), co1 = n('CO1');
+  const co2Absent = besoinCO2 > 0 && co2 < 1;
+  const co1Absent = besoinCO1 > 0 && (besoinCO2 ? co1 + Math.max(co2-1,0) : co1 + co2) < 1;
+  const pseBesoin = Math.max(p.quota - besoinCO2 - besoinCO1, 0);
+  // Les chefs en plus de ceux exigés comptent comme secouristes (ex. un CO2 sur un poste de 2)
+  const chefs = p.inscrits.filter(i => isChef(i.fonction)).length;
+  const pse = p.inscrits.length - Math.min(chefs, besoinCO1 + besoinCO2);
+  return { besoinCO2, besoinCO1, co2Absent, co1Absent, pseBesoin, pse };
+}
+// Peut-on encore accueillir quelqu'un de cette fonction (hors admin) ?
+function placeDispo(p, f){
+  if(p.inscrits.length >= p.quota) return false;
+  if(isChef(f)) return true;
+  const q = quotas(p);
+  return q.pse < q.pseBesoin;
+}
+function badgesHTML(p){
+  if(p.formation) return '<span class="qb fo">Formation</span>';
+  const q = quotas(p);
+  let h = `<span class="qb ${q.pse >= q.pseBesoin ? 'ok' : 'warn'}" title="PSE1 / PSE2 / stagiaires inscrits sur le besoin">PSE1/2 ${q.pse}/${q.pseBesoin}</span>`;
+  if(q.co1Absent) h += '<span class="qb ko">CO1 absent</span>';
+  if(q.co2Absent) h += '<span class="qb ko">CO2 absent</span>';
+  return h;
+}
 const initials = i => ((i.prenom||'')[0]||'') + ((i.nom||'')[0]||'');
 // Met en valeur les initiales qui forment l'acronyme (G, P, S)
 const acro = t => esc(t).replace(/(^|\s)([A-ZÀ-Ý])/g, '$1<b>$2</b>');
@@ -286,7 +322,7 @@ function mainHTML(){
         <input id="q" type="search" placeholder="Rechercher une activité, un lieu…" value="${esc(S.q)}">
         <label class="sw"><input type="checkbox" id="passes" ${S.passes?'checked':''}> Postes passés</label>
       </div>
-      <div class="thead grid"><div class="c-act">Activité</div><div class="c-lieu">Lieu</div><div class="c-date">Date</div><div class="c-hor">Horaire</div><div class="c-ins">Inscrits</div><div class="c-go"></div></div>
+      <div class="thead grid"><div class="c-act">Activité</div><div class="c-lieu">Lieu</div><div class="c-date">Date</div><div class="c-hor">Horaire</div><div class="c-ins">Inscrits</div><div class="c-qta">Quotas</div><div class="c-go"></div></div>
       <div id="list">${listHTML()}</div>
     </main>`;
 }
@@ -296,7 +332,7 @@ function visiblePostes(){
   return S.data.postes
     .filter(p => S.passes || !isPast(p))
     .filter(p => S.filtre !== 'miens' || isMine(p))
-    .filter(p => S.filtre !== 'libres' || (p.inscrits.length < p.quota && !isClosed(p) && !isMine(p)))
+    .filter(p => S.filtre !== 'libres' || (placeDispo(p, S.data.user.fonction) && !isClosed(p) && !isMine(p)))
     .filter(p => !q || [p.activite,p.lieu,p.ville,p.id].join(' ').toLowerCase().includes(q))
     .sort((a,b) => startKey(a).localeCompare(startKey(b)));
 }
@@ -316,6 +352,7 @@ function listHTML(){
       <div class="c-date">${esc(dateTxt(p))}</div>
       <div class="c-hor">${esc(p.horaire)}</div>
       <div class="c-ins"><span class="badge ${cls}">${n} / ${p.quota}</span></div>
+      <div class="c-qta">${badgesHTML(p)}</div>
       <div class="c-go"><button class="go ${mine?'in':''}" tabindex="-1" aria-hidden="true">→</button></div>
     </div>`;
   }
@@ -341,7 +378,7 @@ function modalHTML(){
     const isMe = i.id === u.id;
     const canRemove = adm || (isMe && selfOk);
     const k = 'rm-'+i.id;
-    return `<div class="it ${isMe?'me':''}">
+    return `<div class="it ${isMe?'moi':''}">
       <div class="av">${esc(initials(i))}</div>
       <div class="nm">${esc(i.nom)} ${esc(i.prenom)}${i.mineur?'<span class="m18">-18</span>':''}</div>
       <div class="tel">${i.telephone?`<a href="tel:${esc(telHref(i.telephone))}">${esc(i.telephone)}</a>`:''}</div>
@@ -355,12 +392,14 @@ function modalHTML(){
     self = `<p class="note" style="margin:0">Tu es inscrit·e comme <b>${esc(mine.fonction)}</b>.${selfOk?'':' Pour te retirer, contacte un admin.'}</p>`;
   } else if(!selfOk){
     self = `<p class="note" style="margin:0">${past?'Ce poste est passé.':'Inscriptions fermées sur ce poste.'}</p>`;
+  } else if(!S.data.fonctions.includes(u.fonction)){
+    self = `<p class="warn" style="margin:0">Ta fonction n'est pas renseignée : contacte un admin pour t'inscrire.</p>`;
   } else if(libres <= 0){
     self = `<p class="warn" style="margin:0">Poste complet.</p>`;
+  } else if(!adm && !placeDispo(p, u.fonction)){
+    self = `<p class="warn" style="margin:0">Les places restantes sont réservées aux chefs (CO1/CO2).</p>`;
   } else {
-    const opts = u.fonctionsAutorisees;
-    self = `<div class="line">
-      ${opts.length > 1 ? `<span class="note">Fonction :</span>${fnSelect('selfFn', opts, opts.includes(u.fonction)?u.fonction:opts[0])}` : `<span class="note">Fonction : <b>${esc(opts[0])}</b></span>`}
+    self = `<div class="line"><span class="note">Tu seras inscrit·e comme <b>${esc(u.fonction)}</b></span>
       <button class="btn pri" data-a="inscrire">M'inscrire</button></div>`;
   }
 
@@ -371,8 +410,8 @@ function modalHTML(){
     admin = `<div class="box"><h3>Admin · ajouter un secouriste</h3>
       ${libres <= 0 ? '<p class="warn" style="margin:0">Quota atteint. Pour ajouter quelqu\'un, augmente le quota dans le Google Sheet.</p>' : `
       <div class="line">
-        <select id="addSec"><option value="">— Choisir —</option>${dispo.map(s => `<option value="${esc(s.id)}">${esc(s.nom)} ${esc(s.prenom)} · ${esc(s.fonction)}${s.mineur?' (-18)':''}</option>`).join('')}</select>
-        ${fnSelect('addFn', S.data.fonctions, 'Secouriste')}
+        <select id="addSec"><option value="">— Choisir —</option>${dispo.map(s => `<option value="${esc(s.id)}">${esc(s.nom)} ${esc(s.prenom)} · ${esc(s.fonction||'fonction ?')}${s.mineur?' (-18)':''}</option>`).join('')}</select>
+        ${fnSelect('addFn', S.data.fonctions, 'PSE1')}
         <button class="btn pri" data-a="ajouter">Inscrire</button>
       </div>`}
     </div>`;
@@ -381,7 +420,8 @@ function modalHTML(){
   return `<div class="overlay" data-a="close-bg"><div class="modal" role="dialog" aria-modal="true">
     <button class="close" data-a="close" aria-label="Fermer">×</button>
     <h2>${esc(p.activite)}</h2>
-    <div class="meta"><span>📍 ${esc(p.lieu)}${p.ville?', '+esc(p.ville):''}</span><span>📅 ${esc(dateTxt(p))}</span><span>🕒 ${esc(p.horaire)}</span><span>ID ${esc(p.id)}</span>${p.client?'<span>Client</span>':''}${isClosed(p)?`<span class="warn">${esc(p.statut)}</span>`:''}</div>
+    <div class="meta"><span>📍 ${esc(p.lieu)}${p.ville?', '+esc(p.ville):''}</span><span>📅 ${esc(dateTxt(p))}</span><span>🕒 ${esc(p.horaire)}</span><span>ID ${esc(p.ref||p.id)}</span>${p.client?'<span>Client</span>':''}${isClosed(p)?`<span class="warn">${esc(p.statut)}</span>`:''}</div>
+    <div class="mq">${badgesHTML(p)}</div>
     ${p.infos?`<div class="infos">${esc(p.infos)}</div>`:''}
     <div class="counts"><div class="cnt"><b>${p.quota}</b>Requis</div><div class="cnt"><b>${n}</b>Inscrits</div><div class="cnt"><b style="color:${libres>0?'var(--orange)':'var(--green)'}">${Math.max(libres,0)}</b>Places libres</div></div>
     <div class="ilist">${rows}</div>
@@ -405,8 +445,7 @@ $app.addEventListener('click', e => {
     case 'open': S.open = el.dataset.id; S.confirm = null; render(); break;
     case 'close': case 'close-bg': S.open = null; S.confirm = null; render(); break;
     case 'inscrire': {
-      const f = document.getElementById('selfFn');
-      call('inscrire', {posteId:S.open, fonction: f ? f.value : undefined}, 'Inscription enregistrée');
+      call('inscrire', {posteId:S.open}, 'Inscription enregistrée');
       break;
     }
     case 'ajouter': {
@@ -431,7 +470,7 @@ $app.addEventListener('change', e => {
   else if(t.dataset.a === 'fonction'){ call('fonction', {posteId:S.open, secouristeId:t.dataset.sid, fonction:t.value}, 'Fonction modifiée'); }
   else if(t.id === 'addSec'){
     const s = (S.data.secouristes||[]).find(x => x.id === t.value);
-    if(s) document.getElementById('addFn').value = s.fonction;
+    if(s && S.data.fonctions.includes(s.fonction)) document.getElementById('addFn').value = s.fonction;
   }
 });
 
@@ -446,32 +485,33 @@ document.addEventListener('keydown', e => {
 
 /* ═════════ Mode démo (utilisé seulement si SCRIPT_URL est vide) ═════════ */
 const Demo = (() => {
-  const FN = ['Chef de poste',"Chef d'équipe",'Équipier secouriste','Secouriste','Stagiaire'];
+  const FN = ['CO2','CO1','PSE2','PSE1','Stagiaire'], CH = ['CO2','CO1'], SEUIL = 8, MIN1 = 4;
   const j = n => { const d = new Date(); d.setDate(d.getDate()+n); return isoLocal(d); };
   const sec = [
-    ['1','MARTIN','Léa','Chef de poste',true],['2','BERNARD','Hugo',"Chef d'équipe"],['3','PETIT','Camille','Équipier secouriste'],
-    ['4','ROBERT','Nathan','Équipier secouriste'],['5','RICHARD','Inès','Secouriste'],['6','DURAND','Lucas','Secouriste'],
-    ['7','LEROY','Chloé','Stagiaire'],['8','MOREAU','Tom','Équipier secouriste',false,true],['9','SIMON','Manon','Équipier secouriste'],
-    ['10','LAURENT','Jules','Secouriste'],['11','MICHEL','Sarah',"Chef d'équipe"],['12','GARCIA','Noé','Équipier secouriste'],
+    ['USR001','MARTIN','Léa','CO2',true],['USR002','BERNARD','Hugo','CO1'],['USR003','PETIT','Camille','PSE2'],
+    ['USR004','ROBERT','Nathan','PSE2'],['USR005','RICHARD','Inès','PSE1'],['USR006','DURAND','Lucas','PSE1'],
+    ['USR007','LEROY','Chloé','Stagiaire'],['USR008','MOREAU','Tom','PSE2',false,true],['USR009','SIMON','Manon','PSE2'],
+    ['USR010','LAURENT','Jules','PSE1'],['USR011','MICHEL','Sarah','CO1',true],['USR012','GARCIA','Noé',''],
   ].map((s,i) => ({id:s[0],nom:s[1],prenom:s[2],fonction:s[3],admin:!!s[4],mineur:!!s[5],telephone:'06 00 00 00 '+String(i+1).padStart(2,'0')}));
   const postes = [
-    ['264757','Fête de Noël Soprema','Siège entreprise Strasbourg',j(1),j(1),'11:30-15:30',2,true],
+    ['264757','Fête de Noël Soprema','Siège entreprise Strasbourg',j(1),j(1),'11:30-15:30',2],
     ['257238','BIGFLO & OLI','Zénith',j(1),j(1),'18:00-23:30',9],
-    ['263719','CTRL : BASS','Le Molodoï',j(1),j(2),'22:00-5:00',4,true],
+    ['263719','CTRL : BASS','Le Molodoï',j(1),j(2),'22:00-5:00',4],
     ['257239','LES 4 SAISONS','Zénith',j(2),j(2),'18:00-23:30',4],
-    ['257240','DISNEY EN CONCERT','Zénith',j(3),j(3),'15:00-20:30',6],
+    ['257240','DISNEY EN CONCERT 2026','Zénith',j(3),j(3),'15:00-20:30',6],
     ['262039','BASKET','Hall Rhénus',j(9),j(9),'16:30-21:30',6],
-    ['262025','Handball D1F - SATH vs Brest','Rhénus Sport',j(17),j(17),'13:00-18:00',4,true,'Fermé'],
-    ['263789','LES ENFOIRÉS 2027 1/7','Zénith',j(26),j(27),'17:30-0:30',8,true],
+    ['262025','Handball D1F - SATH vs Brest','Rhénus Sport',j(17),j(17),'13:00-18:00',4,'Fermé'],
+    ['263789-1','LES ENFOIRÉS 2027 1/7','Zénith',j(26),j(27),'17:30-0:30',8],
+    ['263789-2','LES ENFOIRÉS 2027 2/7','Zénith',j(27),j(28),'17:30-0:30',8],
     ['265454','BASKET','Hall Rhénus',j(30),j(30),'17:00-22:00',6],
-    ['250001','Marché de Noël — poste fixe','Place Kléber',j(-5),j(-5),'10:00-20:00',4],
-  ].map(p => ({id:p[0],activite:p[1],ville:'STRASBOURG',lieu:p[2],dateDebut:p[3],dateFin:p[4],horaire:p[5],quota:p[6],client:!!p[7],statut:p[8]||'Ouvert',infos:p[0]==='257238'?'RDV 17h15 au local, tenue complète.':''}));
-  let ins = [['264757','1','Chef de poste'],['264757','5','Secouriste'],['257238','2',"Chef d'équipe"],['257238','3','Équipier secouriste'],['257238','4','Équipier secouriste'],
-    ['257238','8','Équipier secouriste'],['257238','7','Stagiaire'],['263719','11',"Chef d'équipe"],['263719','9','Équipier secouriste'],['262025','2','Chef de poste'],
-    ['250001','1','Chef de poste'],['250001','6','Secouriste']].map(x => ({posteId:x[0],secId:x[1],fonction:x[2]}));
-  const autor = u => u.admin ? FN.slice() : u.fonction === 'Stagiaire' ? ['Stagiaire'] : FN.indexOf(u.fonction) < 0 ? [u.fonction] : FN.slice(FN.indexOf(u.fonction), FN.length-1);
+    ['263567-1','RECYCLAGE PSE 1/2','LOCAL STRASBOURG EUROMETROPOLE',j(44),j(44),'8:00-12:00',14],
+    ['250001','Marché de Noël','Place Kléber',j(-5),j(-5),'10:00-20:00',4],
+  ].map(p => ({formation:/RECYCLAGE|FORMATION|PICF|STAGE/i.test(p[1]),id:p[0],ref:p[0].split('-')[0],activite:p[1],ville:'STRASBOURG',lieu:p[2],dateDebut:p[3],dateFin:p[4],horaire:p[5],quota:p[6],client:false,statut:p[7]||'Ouvert',infos:p[0]==='257238'?'RDV 17h15 au local, tenue complète.':''}));
+  let ins = [['264757','USR001','CO2'],['264757','USR005','PSE1'],['257238','USR002','CO1'],['257238','USR003','PSE2'],['257238','USR004','PSE2'],
+    ['257238','USR008','PSE2'],['257238','USR007','Stagiaire'],['263719','USR009','PSE2'],['263719','USR010','PSE1'],['263719','USR006','PSE1'],
+    ['262025','USR002','CO1'],['263789-1','USR011','CO1'],['250001','USR001','CO2'],['250001','USR006','PSE1']].map(x => ({posteId:x[0],secId:x[1],fonction:x[2]}));
   const data = u => ({
-    user: Object.assign({}, u, {fonctionsAutorisees:autor(u)}), fonctions:FN, aujourdhui:isoLocal(new Date()),
+    user: Object.assign({}, u), fonctions:FN, regles:{seuilCO2:SEUIL,minCO1:MIN1}, aujourdhui:isoLocal(new Date()),
     postes: postes.map(p => Object.assign({}, p, {inscrits: ins.filter(i => i.posteId === p.id).map(i => { const s = sec.find(x => x.id === i.secId); return {id:s.id,nom:s.nom,prenom:s.prenom,telephone:s.telephone,fonction:i.fonction,mineur:s.mineur}; })})),
     secouristes: u.admin ? sec.map(s => ({id:s.id,nom:s.nom,prenom:s.prenom,fonction:s.fonction,mineur:s.mineur})) : undefined,
   });
@@ -487,10 +527,15 @@ const Demo = (() => {
         if(cibleId !== u.id && !u.admin) throw new Error('Seul un admin peut inscrire quelqu\'un d\'autre.');
         modifiable();
         const c = sec.find(s => s.id === cibleId), deja = ins.filter(i => i.posteId === p.id);
+        const f = u.admin && b.fonction ? b.fonction : c.fonction;
+        if(!FN.includes(f)) throw new Error(u.admin ? 'Choisis une fonction.' : 'Ta fonction n\'est pas renseignée : contacte un admin.');
         if(deja.some(i => i.secId === cibleId)) throw new Error('Déjà inscrit·e sur ce poste.');
         if(deja.length >= p.quota) throw new Error('Poste complet ('+deja.length+' / '+p.quota+').');
-        const f = b.fonction || c.fonction;
-        if(!(u.admin ? FN : autor(c)).includes(f)) throw new Error('Fonction non autorisée : '+f);
+        if(!u.admin && !CH.includes(f)){
+          const pse = p.formation ? p.quota : p.quota - (p.quota >= SEUIL ? 1 : 0) - (p.quota >= MIN1 ? 1 : 0);
+          const chefsReq = p.quota - pse, chefs = deja.filter(i => CH.includes(i.fonction)).length;
+          if(deja.length - Math.min(chefs, chefsReq) >= pse) throw new Error('Les places restantes sont réservées aux chefs (CO1/CO2).');
+        }
         ins.push({posteId:p.id, secId:cibleId, fonction:f});
       } else if(b.action === 'desinscrire'){
         if(cibleId !== u.id && !u.admin) throw new Error('Seul un admin peut désinscrire quelqu\'un d\'autre.');
