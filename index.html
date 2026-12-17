@@ -1,0 +1,512 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>GPS · Gestion des Postes de Secours</title>
+<style>
+:root{--navy:#1d3461;--orange:#f39200;--green:#16884a;--red:#d64545;--bg:#f3f5f9;--line:#e3e8f0;--txt:#1d2433;--mut:#6b7489;--r:12px}
+*{box-sizing:border-box}
+body{margin:0;font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background:var(--bg);color:var(--txt);font-size:15px}
+body.lock{overflow:hidden}
+button{font:inherit;cursor:pointer}
+select,input{font:inherit}
+#app.busy button,#app.busy select{pointer-events:none;opacity:.6}
+#app.busy .top::after{content:"";position:absolute;left:0;bottom:0;height:3px;width:40%;background:var(--orange);animation:bar 1s linear infinite}
+@keyframes bar{from{transform:translateX(-100%)}to{transform:translateX(250%)}}
+
+/* En-tête */
+.top{position:sticky;top:0;z-index:5;display:flex;align-items:center;gap:14px;padding:10px 20px;background:var(--navy);color:#fff}
+.brand{display:flex;align-items:center;gap:10px;flex:1;min-width:0}
+.cross{flex:none;width:36px;height:36px;border-radius:50%;background:#fff;color:var(--red);display:grid;place-items:center;font-size:22px;font-weight:900}
+.brand b{display:block;font-size:17px}.brand small{opacity:.75}
+.me{text-align:right;line-height:1.25}.me-name{font-weight:600}.me-role{font-size:13px;opacity:.85}
+.adm{background:var(--orange);color:#fff;border-radius:6px;padding:1px 6px;font-size:11px;font-weight:700;margin-left:4px}
+.ghost{background:rgba(255,255,255,.14);color:#fff;border:0;border-radius:8px;padding:8px 12px}
+.demo{background:#fff6e5;color:#8a5a00;padding:8px 20px;font-size:13px;text-align:center;border-bottom:1px solid #f5ddb0}
+
+/* Liste */
+main{max-width:1200px;margin:0 auto;padding:16px}
+.toolbar{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-bottom:6px}
+.chips{display:flex;gap:6px;flex-wrap:wrap}
+.chip{border:1px solid var(--line);background:#fff;border-radius:999px;padding:7px 14px;color:var(--mut)}
+.chip.on{background:var(--navy);border-color:var(--navy);color:#fff}
+#q{flex:1;min-width:170px;padding:9px 12px;border:1px solid var(--line);border-radius:10px;background:#fff}
+.sw{display:flex;gap:6px;align-items:center;color:var(--mut);font-size:14px;cursor:pointer}
+.grid{display:grid;grid-template-columns:minmax(0,2.3fr) minmax(0,1.3fr) minmax(0,1.8fr) 110px 90px 52px;gap:12px;align-items:center}
+.thead{padding:10px 18px 0;color:var(--mut);font-size:13px;font-weight:600}
+.month{margin:18px 4px 8px;font-weight:700;color:var(--navy);text-transform:capitalize}
+.row{background:#fff;border-radius:var(--r);padding:12px 16px;margin-bottom:8px;border:1px solid var(--line);border-left:4px solid transparent;cursor:pointer;transition:box-shadow .15s}
+.row:hover{box-shadow:0 4px 14px rgba(29,52,97,.09)}
+.row.mine{border-left-color:var(--green)}
+.row.past{opacity:.55}
+.act{font-weight:700}.sub{color:var(--mut);font-size:13px;text-transform:uppercase;margin-top:2px}
+.tag{display:inline-block;font-size:11px;font-weight:700;border-radius:6px;padding:1px 6px;margin-left:6px;vertical-align:middle;text-transform:none}
+.tag.in{background:#e3f5ea;color:var(--green)}.tag.cl{background:#fde8e8;color:var(--red)}.tag.cli{background:#e8eefb;color:var(--navy)}
+.badge{display:inline-block;min-width:58px;text-align:center;border-radius:999px;padding:3px 10px;font-weight:700;font-size:14px}
+.badge.full{background:#d9f6f1;color:#0f8a7c}.badge.part{background:#fff1dc;color:#c27400}.badge.empty{background:#fde8e8;color:var(--red)}
+.go{width:44px;height:40px;border:0;border-radius:10px;background:var(--orange);color:#fff;font-size:20px}
+.go.in{background:var(--green)}
+.empty-state{text-align:center;color:var(--mut);padding:50px 10px}
+.c-act{grid-area:act}.c-lieu{grid-area:lieu}.c-date{grid-area:date}.c-hor{grid-area:hor}.c-ins{grid-area:ins}.c-go{grid-area:go}
+.grid{grid-template-areas:"act lieu date hor ins go"}
+
+/* Fenêtre détail */
+.overlay{position:fixed;inset:0;background:rgba(15,25,45,.45);display:flex;align-items:flex-start;justify-content:center;padding:40px 16px;overflow:auto;z-index:20}
+.modal{background:#fff;border-radius:16px;width:100%;max-width:780px;padding:22px;position:relative}
+.modal h2{margin:0 44px 6px 0;font-size:21px}
+.close{position:absolute;top:14px;right:14px;width:36px;height:36px;border-radius:50%;border:0;background:var(--bg);font-size:20px;color:var(--mut)}
+.meta{color:var(--mut);font-size:14px;display:flex;flex-wrap:wrap;gap:4px 16px}
+.infos{margin-top:10px;background:#f8f9fc;border-left:3px solid var(--navy);padding:8px 12px;border-radius:6px;font-size:14px;white-space:pre-wrap}
+.counts{display:flex;gap:8px;margin:16px 0 6px}
+.cnt{flex:1;background:var(--bg);border-radius:10px;padding:8px;text-align:center;font-size:13px;color:var(--mut)}
+.cnt b{display:block;font-size:22px;color:var(--navy)}
+.ilist .it{display:grid;grid-template-columns:36px minmax(0,1.7fr) minmax(0,1fr) minmax(0,1.4fr) auto;grid-template-areas:"av nm tel fn x";gap:6px 10px;align-items:center;padding:9px 0;border-bottom:1px solid var(--line)}
+.ilist .it.me{background:#f2fbf5;margin:0 -10px;padding:9px 10px;border-radius:8px}
+.av{grid-area:av;width:36px;height:36px;border-radius:50%;background:#dfe6f3;color:var(--navy);display:grid;place-items:center;font-weight:700;font-size:13px}
+.nm{grid-area:nm;font-weight:600}.tel{grid-area:tel}.fn{grid-area:fn}.ix{grid-area:x;text-align:right}
+.tel a{color:var(--txt);text-decoration:none}
+.m18{background:var(--red);color:#fff;border-radius:999px;font-size:11px;padding:1px 6px;font-weight:700;margin-left:4px}
+.box{background:var(--bg);border-radius:12px;padding:14px;margin-top:16px}
+.box h3{margin:0 0 10px;font-size:15px}
+.line{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.btn{border:0;border-radius:10px;padding:10px 16px;font-weight:600}
+.btn.pri{background:var(--green);color:#fff}
+.btn.out{background:#fff;border:1px solid var(--red);color:var(--red)}
+.btn.sm{padding:6px 10px;font-size:13px}
+.btn.confirm{background:var(--red);color:#fff;border-color:var(--red)}
+.btn:disabled{opacity:.5;cursor:not-allowed}
+select{padding:8px 10px;border:1px solid var(--line);border-radius:8px;background:#fff;max-width:100%}
+.note{color:var(--mut);font-size:14px}
+.warn{color:var(--red);font-weight:600}
+
+/* Connexion */
+.login{min-height:100vh;display:grid;place-items:center;padding:20px;background:linear-gradient(160deg,var(--navy),#2c4f8c)}
+.lcard{background:#fff;border-radius:18px;padding:28px;width:100%;max-width:380px;box-shadow:0 20px 50px rgba(0,0,0,.25)}
+.lcard .cross{width:52px;height:52px;font-size:30px;background:var(--bg);margin-bottom:12px}
+.lcard h1{margin:0;font-size:44px;letter-spacing:.12em;color:var(--navy);line-height:1}.lcard .desc{margin-top:6px;font-size:16px;color:var(--txt)}.lcard .desc b{color:var(--red)}.lcard p{margin:6px 0 18px;color:var(--mut);font-size:14px}
+.tdesc{font-weight:400;opacity:.8;font-size:14px}
+.lcard label{display:block;font-size:13px;font-weight:600;margin:12px 0 6px;color:var(--mut)}
+.lcard select,.lcard input{width:100%;padding:11px 12px;border:1px solid var(--line);border-radius:10px;background:#fff}
+.lcard .btn{width:100%;margin-top:18px;background:var(--navy);color:#fff;padding:12px}
+.lcard .demo{margin:0 0 12px;border-radius:8px;border:1px solid #f5ddb0}
+
+#toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);z-index:50;display:flex;flex-direction:column;gap:8px;align-items:center;pointer-events:none}
+.t{background:#1d2433;color:#fff;padding:10px 16px;border-radius:10px;box-shadow:0 8px 24px rgba(0,0,0,.2);font-size:14px;max-width:90vw}
+.t.err{background:var(--red)}.t.ok{background:var(--green)}
+
+@media(max-width:760px){
+  .top{padding:10px 12px;gap:8px}.brand small{display:none}.me-role{display:none}.brand>div{min-width:0}.tdesc{display:none}.brand b{font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.cross{width:30px;height:30px;font-size:18px}
+  main{padding:10px}
+  .thead{display:none}
+  .grid{grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"act ins" "lieu ins" "date go" "hor go";gap:3px 12px}
+  .c-lieu,.c-date,.c-hor{font-size:14px;color:var(--mut)}
+  .c-ins,.c-go{justify-self:end}
+  .overlay{padding:0;align-items:flex-end}
+  .modal{border-radius:16px 16px 0 0;max-height:92vh;overflow:auto;padding:18px}
+  .ilist .it{grid-template-columns:36px minmax(0,1fr) auto;grid-template-areas:"av nm x" "av tel x" "av fn x"}
+}
+</style>
+</head>
+<body>
+<div id="app"></div>
+<div id="toast"></div>
+<script>
+/* ═════════ CONFIGURATION ═════════ */
+const CONFIG = {
+  // Colle ici l'URL de ton déploiement Apps Script (se termine par /exec).
+  // Laisse vide pour le mode démo.
+  SCRIPT_URL: '',
+  TITRE: 'GPS',
+  DESCRIPTIF: 'Gestion des Postes de Secours',
+  SOUS_TITRE: 'Croix Blanche Strasbourg',
+};
+
+/* ═════════ Outils ═════════ */
+const store = {
+  get(k){ try{ return JSON.parse(localStorage.getItem(k)); }catch(e){ return null; } },
+  set(k,v){ try{ localStorage.setItem(k, JSON.stringify(v)); }catch(e){} },
+  del(k){ try{ localStorage.removeItem(k); }catch(e){} },
+};
+const KEY = 'postes_secours_session';
+const S = { session:null, names:null, loginId:'', data:null, filtre:'tous', passes:false, q:'', open:null, busy:false, confirm:null };
+const $app = document.getElementById('app');
+
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const isoLocal = d => d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
+const today = () => (S.data && S.data.aujourdhui) || isoLocal(new Date());
+function fmtDate(iso){
+  if(!iso) return '';
+  const [y,m,d] = iso.slice(0,10).split('-').map(Number);
+  return new Date(y,m-1,d).toLocaleDateString('fr-FR',{weekday:'long',day:'numeric',month:'long',year:'numeric'});
+}
+const dateTxt = p => (p.dateFin && p.dateFin !== p.dateDebut) ? fmtDate(p.dateDebut)+' au '+fmtDate(p.dateFin) : fmtDate(p.dateDebut);
+const isPast = p => (p.dateFin || p.dateDebut || '') < today();
+const isMine = p => p.inscrits.some(i => i.id === S.data.user.id);
+const isClosed = p => /ferm|annul|complet/i.test(p.statut || '');
+const rank = f => { const i = S.data.fonctions.indexOf(f); return i < 0 ? 99 : i; };
+const startKey = p => { const m = String(p.horaire||'').match(/(\d{1,2})\s*[:hH]\s*(\d{2})?/); return (p.dateDebut||'') + ' ' + (m ? m[1].padStart(2,'0')+':'+(m[2]||'00') : '00:00'); };
+const initials = i => ((i.prenom||'')[0]||'') + ((i.nom||'')[0]||'');
+// Met en valeur les initiales qui forment l'acronyme (G, P, S)
+const acro = t => esc(t).replace(/(^|\s)([A-ZÀ-Ý])/g, '$1<b>$2</b>');
+const telHref = t => String(t).replace(/[^\d+]/g,'');
+
+function toast(msg, type){
+  const el = document.createElement('div');
+  el.className = 't ' + (type||'');
+  el.textContent = msg;
+  document.getElementById('toast').appendChild(el);
+  setTimeout(() => el.remove(), type === 'err' ? 5000 : 2800);
+}
+
+/* ═════════ API ═════════ */
+async function api(action, payload){
+  const body = Object.assign({action}, payload || {});
+  let j;
+  if(!CONFIG.SCRIPT_URL){
+    j = Demo.handle(JSON.parse(JSON.stringify(body)));
+    await new Promise(r => setTimeout(r, 200));
+  } else {
+    const r = await fetch(CONFIG.SCRIPT_URL, {
+      method:'POST',
+      headers:{'Content-Type':'text/plain;charset=utf-8'}, // évite le "preflight" CORS
+      body: JSON.stringify(body),
+    });
+    if(!r.ok) throw new Error('Serveur injoignable ('+r.status+')');
+    j = await r.json();
+  }
+  if(!j.ok) throw new Error(j.error || 'Erreur inconnue');
+  return j;
+}
+const auth = () => ({ userId: S.session.userId, pin: S.session.pin });
+
+function handleErr(e){
+  let m = (e && e.message) || String(e);
+  if(m === 'Failed to fetch') m = 'Connexion impossible. Vérifie ton réseau.';
+  if(m.startsWith('AUTH:')){ m = m.slice(5).trim(); toast(m,'err'); logout(); return; }
+  toast(m,'err');
+}
+
+async function call(action, payload, okMsg){
+  if(S.busy) return;
+  S.busy = true; $app.classList.add('busy');
+  try{
+    const j = await api(action, Object.assign(auth(), payload || {}));
+    S.data = j.data;
+    if(okMsg) toast(okMsg,'ok');
+  }catch(e){ handleErr(e); }
+  finally{ S.busy = false; $app.classList.remove('busy'); S.confirm = null; if(S.data) render(); }
+}
+
+/* ═════════ Démarrage / connexion ═════════ */
+async function init(){
+  S.session = store.get(KEY);
+  if(S.session){
+    $app.innerHTML = '<div class="empty-state">Chargement…</div>';
+    try{ S.data = (await api('data', auth())).data; render(); return; }
+    catch(e){ S.session = null; store.del(KEY); if(!String(e.message).startsWith('AUTH:')) toast(e.message,'err'); }
+  }
+  showLogin();
+}
+
+async function showLogin(){
+  S.data = null; S.open = null; document.body.classList.remove('lock');
+  if(!S.names){
+    $app.innerHTML = '<div class="login"><div class="lcard">Chargement de la liste…</div></div>';
+    try{ S.names = (await api('names')).names; }
+    catch(e){
+      $app.innerHTML = `<div class="login"><div class="lcard"><h1>Oups</h1><p>${esc(e.message)}</p><button class="btn" data-a="retry">Réessayer</button></div></div>`;
+      return;
+    }
+  }
+  render();
+}
+
+async function doLogin(){
+  const id = S.loginId;
+  const pinEl = document.getElementById('pin');
+  const pin = pinEl ? pinEl.value.trim() : '';
+  if(!id){ toast('Choisis ton nom dans la liste','err'); return; }
+  S.busy = true; $app.classList.add('busy');
+  try{
+    const j = await api('data', {userId:id, pin});
+    S.session = {userId:id, pin};
+    store.set(KEY, S.session);
+    S.data = j.data;
+    toast('Bonjour ' + S.data.user.prenom + ' !','ok');
+  }catch(e){ toast(e.message.replace(/^AUTH:\s*/,''),'err'); }
+  finally{ S.busy = false; $app.classList.remove('busy'); render(); }
+}
+
+function logout(){
+  S.session = null; store.del(KEY);
+  showLogin();
+}
+
+/* ═════════ Rendu ═════════ */
+function render(){
+  if(!S.data){ $app.innerHTML = loginHTML(); return; }
+  $app.innerHTML = mainHTML() + modalHTML();
+  document.body.classList.toggle('lock', !!S.open);
+}
+
+function demoBanner(){
+  return CONFIG.SCRIPT_URL ? '' : '<div class="demo">Mode démo : rien n\'est enregistré. Renseigne SCRIPT_URL pour brancher le Google Sheet.</div>';
+}
+
+function loginHTML(){
+  const n = (S.names||[]).find(x => x.id === S.loginId);
+  return `<div class="login"><div class="lcard">
+    <div class="cross">✚</div>
+    <h1>${esc(CONFIG.TITRE)}</h1><div class="desc">${acro(CONFIG.DESCRIPTIF)}</div><p>${esc(CONFIG.SOUS_TITRE)}</p>
+    ${demoBanner()}
+    <label for="who">Qui es-tu ?</label>
+    <select id="who"><option value="">— Choisis ton nom —</option>
+      ${(S.names||[]).map(x => `<option value="${esc(x.id)}" ${x.id===S.loginId?'selected':''}>${esc(x.nom)} ${esc(x.prenom)}</option>`).join('')}
+    </select>
+    ${n && n.code ? `<label for="pin">Ton code</label><input id="pin" type="password" inputmode="numeric" autocomplete="current-password" placeholder="••••">` : ''}
+    <button class="btn" data-a="login">Se connecter</button>
+  </div></div>`;
+}
+
+function mainHTML(){
+  const u = S.data.user;
+  const nbMiens = S.data.postes.filter(p => isMine(p) && !isPast(p)).length;
+  const chip = (v,l) => `<button class="chip ${S.filtre===v?'on':''}" data-a="filtre" data-v="${v}">${l}</button>`;
+  return `<header class="top">
+      <div class="brand"><span class="cross">✚</span><div><b>${esc(CONFIG.TITRE)} <span class="tdesc">· ${esc(CONFIG.DESCRIPTIF)}</span></b><small>${esc(CONFIG.SOUS_TITRE)}</small></div></div>
+      <div class="me"><div class="me-name">${esc(u.prenom)} ${esc(u.nom)}${u.admin?'<span class="adm">ADMIN</span>':''}</div><div class="me-role">${esc(u.fonction)}</div></div>
+      <button class="ghost" data-a="refresh" title="Actualiser">⟳</button>
+      <button class="ghost" data-a="logout" title="Se déconnecter">⎋</button>
+    </header>
+    ${demoBanner()}
+    <main>
+      <div class="toolbar">
+        <div class="chips">${chip('tous','Tous les postes')}${chip('miens','Mes postes ('+nbMiens+')')}${chip('libres','Places libres')}</div>
+        <input id="q" type="search" placeholder="Rechercher une activité, un lieu…" value="${esc(S.q)}">
+        <label class="sw"><input type="checkbox" id="passes" ${S.passes?'checked':''}> Postes passés</label>
+      </div>
+      <div class="thead grid"><div class="c-act">Activité</div><div class="c-lieu">Lieu</div><div class="c-date">Date</div><div class="c-hor">Horaire</div><div class="c-ins">Inscrits</div><div class="c-go"></div></div>
+      <div id="list">${listHTML()}</div>
+    </main>`;
+}
+
+function visiblePostes(){
+  const q = S.q.trim().toLowerCase();
+  return S.data.postes
+    .filter(p => S.passes || !isPast(p))
+    .filter(p => S.filtre !== 'miens' || isMine(p))
+    .filter(p => S.filtre !== 'libres' || (p.inscrits.length < p.quota && !isClosed(p) && !isMine(p)))
+    .filter(p => !q || [p.activite,p.lieu,p.ville,p.id].join(' ').toLowerCase().includes(q))
+    .sort((a,b) => startKey(a).localeCompare(startKey(b)));
+}
+
+function listHTML(){
+  const ps = visiblePostes();
+  if(!ps.length) return '<div class="empty-state">Aucun poste à afficher.</div>';
+  let mois = '', html = '';
+  for(const p of ps){
+    const m = p.dateDebut ? new Date(p.dateDebut.slice(0,10)+'T12:00').toLocaleDateString('fr-FR',{month:'long',year:'numeric'}) : 'Sans date';
+    if(m !== mois){ mois = m; html += `<div class="month">${esc(m)}</div>`; }
+    const n = p.inscrits.length, mine = isMine(p);
+    const cls = n >= p.quota ? 'full' : n === 0 ? 'empty' : 'part';
+    html += `<div class="row grid ${mine?'mine':''} ${isPast(p)?'past':''}" data-a="open" data-id="${esc(p.id)}">
+      <div class="c-act"><div class="act">${esc(p.activite)}${mine?'<span class="tag in">Inscrit·e</span>':''}${isClosed(p)?`<span class="tag cl">${esc(p.statut)}</span>`:''}${p.client?'<span class="tag cli">Client</span>':''}</div><div class="sub">${esc(p.ville)}</div></div>
+      <div class="c-lieu">${esc(p.lieu)}</div>
+      <div class="c-date">${esc(dateTxt(p))}</div>
+      <div class="c-hor">${esc(p.horaire)}</div>
+      <div class="c-ins"><span class="badge ${cls}">${n} / ${p.quota}</span></div>
+      <div class="c-go"><button class="go ${mine?'in':''}" tabindex="-1" aria-hidden="true">→</button></div>
+    </div>`;
+  }
+  return html;
+}
+
+function fnSelect(id, options, selected, attrs){
+  return `<select id="${id}" ${attrs||''}>${options.map(f => `<option ${f===selected?'selected':''}>${esc(f)}</option>`).join('')}</select>`;
+}
+
+function modalHTML(){
+  if(!S.open) return '';
+  const p = S.data.postes.find(x => x.id === S.open);
+  if(!p){ S.open = null; return ''; }
+  const u = S.data.user, adm = u.admin;
+  const n = p.inscrits.length, libres = p.quota - n;
+  const mine = p.inscrits.find(i => i.id === u.id);
+  const past = isPast(p), closed = isClosed(p);
+  const selfOk = adm || (!past && !closed);
+
+  const ins = [...p.inscrits].sort((a,b) => rank(a.fonction)-rank(b.fonction) || a.nom.localeCompare(b.nom,'fr'));
+  const rows = ins.map(i => {
+    const isMe = i.id === u.id;
+    const canRemove = adm || (isMe && selfOk);
+    const k = 'rm-'+i.id;
+    return `<div class="it ${isMe?'me':''}">
+      <div class="av">${esc(initials(i))}</div>
+      <div class="nm">${esc(i.nom)} ${esc(i.prenom)}${i.mineur?'<span class="m18">-18</span>':''}</div>
+      <div class="tel">${i.telephone?`<a href="tel:${esc(telHref(i.telephone))}">${esc(i.telephone)}</a>`:''}</div>
+      <div class="fn">${adm ? fnSelect('fn-'+i.id, S.data.fonctions, i.fonction, `data-a="fonction" data-sid="${esc(i.id)}"`) : esc(i.fonction)}</div>
+      <div class="ix">${canRemove ? `<button class="btn out sm ${S.confirm===k?'confirm':''}" data-a="desinscrire" data-sid="${esc(i.id)}" data-k="${k}">${S.confirm===k?'Confirmer ?':(isMe?'Me retirer':'Retirer')}</button>` : ''}</div>
+    </div>`;
+  }).join('') || '<p class="note">Personne n\'est encore inscrit.</p>';
+
+  let self = '';
+  if(mine){
+    self = `<p class="note" style="margin:0">Tu es inscrit·e comme <b>${esc(mine.fonction)}</b>.${selfOk?'':' Pour te retirer, contacte un admin.'}</p>`;
+  } else if(!selfOk){
+    self = `<p class="note" style="margin:0">${past?'Ce poste est passé.':'Inscriptions fermées sur ce poste.'}</p>`;
+  } else if(libres <= 0){
+    self = `<p class="warn" style="margin:0">Poste complet.</p>`;
+  } else {
+    const opts = u.fonctionsAutorisees;
+    self = `<div class="line">
+      ${opts.length > 1 ? `<span class="note">Fonction :</span>${fnSelect('selfFn', opts, opts.includes(u.fonction)?u.fonction:opts[0])}` : `<span class="note">Fonction : <b>${esc(opts[0])}</b></span>`}
+      <button class="btn pri" data-a="inscrire">M'inscrire</button></div>`;
+  }
+
+  let admin = '';
+  if(adm){
+    const pris = new Set(p.inscrits.map(i => i.id));
+    const dispo = (S.data.secouristes||[]).filter(s => !pris.has(s.id)).sort((a,b) => (a.nom+a.prenom).localeCompare(b.nom+b.prenom,'fr'));
+    admin = `<div class="box"><h3>Admin · ajouter un secouriste</h3>
+      ${libres <= 0 ? '<p class="warn" style="margin:0">Quota atteint. Pour ajouter quelqu\'un, augmente le quota dans le Google Sheet.</p>' : `
+      <div class="line">
+        <select id="addSec"><option value="">— Choisir —</option>${dispo.map(s => `<option value="${esc(s.id)}">${esc(s.nom)} ${esc(s.prenom)} · ${esc(s.fonction)}${s.mineur?' (-18)':''}</option>`).join('')}</select>
+        ${fnSelect('addFn', S.data.fonctions, 'Secouriste')}
+        <button class="btn pri" data-a="ajouter">Inscrire</button>
+      </div>`}
+    </div>`;
+  }
+
+  return `<div class="overlay" data-a="close-bg"><div class="modal" role="dialog" aria-modal="true">
+    <button class="close" data-a="close" aria-label="Fermer">×</button>
+    <h2>${esc(p.activite)}</h2>
+    <div class="meta"><span>📍 ${esc(p.lieu)}${p.ville?', '+esc(p.ville):''}</span><span>📅 ${esc(dateTxt(p))}</span><span>🕒 ${esc(p.horaire)}</span><span>ID ${esc(p.id)}</span>${p.client?'<span>Client</span>':''}${isClosed(p)?`<span class="warn">${esc(p.statut)}</span>`:''}</div>
+    ${p.infos?`<div class="infos">${esc(p.infos)}</div>`:''}
+    <div class="counts"><div class="cnt"><b>${p.quota}</b>Requis</div><div class="cnt"><b>${n}</b>Inscrits</div><div class="cnt"><b style="color:${libres>0?'var(--orange)':'var(--green)'}">${Math.max(libres,0)}</b>Places libres</div></div>
+    <div class="ilist">${rows}</div>
+    <div class="box">${self}</div>
+    ${admin}
+  </div></div>`;
+}
+
+/* ═════════ Événements ═════════ */
+$app.addEventListener('click', e => {
+  const el = e.target.closest('[data-a]');
+  if(!el) return;
+  const a = el.dataset.a;
+  if(a === 'close-bg' && e.target !== el) return;
+  switch(a){
+    case 'retry': showLogin(); break;
+    case 'login': doLogin(); break;
+    case 'logout': logout(); break;
+    case 'refresh': call('data', {}, 'À jour'); break;
+    case 'filtre': S.filtre = el.dataset.v; render(); break;
+    case 'open': S.open = el.dataset.id; S.confirm = null; render(); break;
+    case 'close': case 'close-bg': S.open = null; S.confirm = null; render(); break;
+    case 'inscrire': {
+      const f = document.getElementById('selfFn');
+      call('inscrire', {posteId:S.open, fonction: f ? f.value : undefined}, 'Inscription enregistrée');
+      break;
+    }
+    case 'ajouter': {
+      const sid = document.getElementById('addSec').value;
+      if(!sid){ toast('Choisis un secouriste','err'); return; }
+      call('inscrire', {posteId:S.open, secouristeId:sid, fonction:document.getElementById('addFn').value}, 'Secouriste inscrit·e');
+      break;
+    }
+    case 'desinscrire': {
+      const k = el.dataset.k;
+      if(S.confirm !== k){ S.confirm = k; render(); setTimeout(() => { if(S.confirm === k){ S.confirm = null; if(S.data) render(); } }, 4000); return; }
+      call('desinscrire', {posteId:S.open, secouristeId:el.dataset.sid}, 'Désinscription enregistrée');
+      break;
+    }
+  }
+});
+
+$app.addEventListener('change', e => {
+  const t = e.target;
+  if(t.id === 'who'){ S.loginId = t.value; render(); const p = document.getElementById('pin'); if(p) p.focus(); }
+  else if(t.id === 'passes'){ S.passes = t.checked; document.getElementById('list').innerHTML = listHTML(); }
+  else if(t.dataset.a === 'fonction'){ call('fonction', {posteId:S.open, secouristeId:t.dataset.sid, fonction:t.value}, 'Fonction modifiée'); }
+  else if(t.id === 'addSec'){
+    const s = (S.data.secouristes||[]).find(x => x.id === t.value);
+    if(s) document.getElementById('addFn').value = s.fonction;
+  }
+});
+
+$app.addEventListener('input', e => {
+  if(e.target.id === 'q'){ S.q = e.target.value; document.getElementById('list').innerHTML = listHTML(); }
+});
+
+document.addEventListener('keydown', e => {
+  if(e.key === 'Escape' && S.open){ S.open = null; S.confirm = null; render(); }
+  if(e.key === 'Enter' && !S.data && (e.target.id === 'pin' || e.target.id === 'who')) doLogin();
+});
+
+/* ═════════ Mode démo (utilisé seulement si SCRIPT_URL est vide) ═════════ */
+const Demo = (() => {
+  const FN = ['Chef de poste',"Chef d'équipe",'Équipier secouriste','Secouriste','Stagiaire'];
+  const j = n => { const d = new Date(); d.setDate(d.getDate()+n); return isoLocal(d); };
+  const sec = [
+    ['1','MARTIN','Léa','Chef de poste',true],['2','BERNARD','Hugo',"Chef d'équipe"],['3','PETIT','Camille','Équipier secouriste'],
+    ['4','ROBERT','Nathan','Équipier secouriste'],['5','RICHARD','Inès','Secouriste'],['6','DURAND','Lucas','Secouriste'],
+    ['7','LEROY','Chloé','Stagiaire'],['8','MOREAU','Tom','Équipier secouriste',false,true],['9','SIMON','Manon','Équipier secouriste'],
+    ['10','LAURENT','Jules','Secouriste'],['11','MICHEL','Sarah',"Chef d'équipe"],['12','GARCIA','Noé','Équipier secouriste'],
+  ].map((s,i) => ({id:s[0],nom:s[1],prenom:s[2],fonction:s[3],admin:!!s[4],mineur:!!s[5],telephone:'06 00 00 00 '+String(i+1).padStart(2,'0')}));
+  const postes = [
+    ['264757','Fête de Noël Soprema','Siège entreprise Strasbourg',j(1),j(1),'11:30-15:30',2,true],
+    ['257238','BIGFLO & OLI','Zénith',j(1),j(1),'18:00-23:30',9],
+    ['263719','CTRL : BASS','Le Molodoï',j(1),j(2),'22:00-5:00',4,true],
+    ['257239','LES 4 SAISONS','Zénith',j(2),j(2),'18:00-23:30',4],
+    ['257240','DISNEY EN CONCERT','Zénith',j(3),j(3),'15:00-20:30',6],
+    ['262039','BASKET','Hall Rhénus',j(9),j(9),'16:30-21:30',6],
+    ['262025','Handball D1F - SATH vs Brest','Rhénus Sport',j(17),j(17),'13:00-18:00',4,true,'Fermé'],
+    ['263789','LES ENFOIRÉS 2027 1/7','Zénith',j(26),j(27),'17:30-0:30',8,true],
+    ['265454','BASKET','Hall Rhénus',j(30),j(30),'17:00-22:00',6],
+    ['250001','Marché de Noël — poste fixe','Place Kléber',j(-5),j(-5),'10:00-20:00',4],
+  ].map(p => ({id:p[0],activite:p[1],ville:'STRASBOURG',lieu:p[2],dateDebut:p[3],dateFin:p[4],horaire:p[5],quota:p[6],client:!!p[7],statut:p[8]||'Ouvert',infos:p[0]==='257238'?'RDV 17h15 au local, tenue complète.':''}));
+  let ins = [['264757','1','Chef de poste'],['264757','5','Secouriste'],['257238','2',"Chef d'équipe"],['257238','3','Équipier secouriste'],['257238','4','Équipier secouriste'],
+    ['257238','8','Équipier secouriste'],['257238','7','Stagiaire'],['263719','11',"Chef d'équipe"],['263719','9','Équipier secouriste'],['262025','2','Chef de poste'],
+    ['250001','1','Chef de poste'],['250001','6','Secouriste']].map(x => ({posteId:x[0],secId:x[1],fonction:x[2]}));
+  const autor = u => u.admin ? FN.slice() : u.fonction === 'Stagiaire' ? ['Stagiaire'] : FN.indexOf(u.fonction) < 0 ? [u.fonction] : FN.slice(FN.indexOf(u.fonction), FN.length-1);
+  const data = u => ({
+    user: Object.assign({}, u, {fonctionsAutorisees:autor(u)}), fonctions:FN, aujourdhui:isoLocal(new Date()),
+    postes: postes.map(p => Object.assign({}, p, {inscrits: ins.filter(i => i.posteId === p.id).map(i => { const s = sec.find(x => x.id === i.secId); return {id:s.id,nom:s.nom,prenom:s.prenom,telephone:s.telephone,fonction:i.fonction,mineur:s.mineur}; })})),
+    secouristes: u.admin ? sec.map(s => ({id:s.id,nom:s.nom,prenom:s.prenom,fonction:s.fonction,mineur:s.mineur})) : undefined,
+  });
+  function handle(b){
+    try{
+      if(b.action === 'names') return {ok:true, names:sec.map(s => ({id:s.id,nom:s.nom,prenom:s.prenom,code:false})).sort((a,c) => a.nom.localeCompare(c.nom))};
+      const u = sec.find(s => s.id === String(b.userId));
+      if(!u) throw new Error('AUTH: Utilisateur inconnu.');
+      const p = postes.find(x => x.id === String(b.posteId));
+      const cibleId = String(b.secouristeId || u.id);
+      const modifiable = () => { if(u.admin) return; if(/ferm|annul/i.test(p.statut)) throw new Error('Inscriptions fermées sur ce poste : contacte un admin.'); if(p.dateFin < isoLocal(new Date())) throw new Error('Ce poste est passé.'); };
+      if(b.action === 'inscrire'){
+        if(cibleId !== u.id && !u.admin) throw new Error('Seul un admin peut inscrire quelqu\'un d\'autre.');
+        modifiable();
+        const c = sec.find(s => s.id === cibleId), deja = ins.filter(i => i.posteId === p.id);
+        if(deja.some(i => i.secId === cibleId)) throw new Error('Déjà inscrit·e sur ce poste.');
+        if(deja.length >= p.quota) throw new Error('Poste complet ('+deja.length+' / '+p.quota+').');
+        const f = b.fonction || c.fonction;
+        if(!(u.admin ? FN : autor(c)).includes(f)) throw new Error('Fonction non autorisée : '+f);
+        ins.push({posteId:p.id, secId:cibleId, fonction:f});
+      } else if(b.action === 'desinscrire'){
+        if(cibleId !== u.id && !u.admin) throw new Error('Seul un admin peut désinscrire quelqu\'un d\'autre.');
+        modifiable();
+        ins = ins.filter(i => !(i.posteId === p.id && i.secId === cibleId));
+      } else if(b.action === 'fonction'){
+        if(!u.admin) throw new Error('Réservé aux admins.');
+        const r = ins.find(i => i.posteId === p.id && i.secId === cibleId); if(r) r.fonction = b.fonction;
+      }
+      return {ok:true, data:data(u)};
+    }catch(e){ return {ok:false, error:e.message}; }
+  }
+  return {handle};
+})();
+
+init();
+</script>
+</body>
+</html>
