@@ -46,8 +46,8 @@ main{max-width:1200px;margin:0 auto;padding:16px}
 .tag.in{background:#e3f5ea;color:var(--green)}.tag.cl{background:#fde8e8;color:var(--red)}.tag.cli{background:#e8eefb;color:var(--navy)}
 .badge{display:inline-block;min-width:58px;text-align:center;border-radius:999px;padding:3px 10px;font-weight:700;font-size:14px}
 .badge.full{background:#d9f6f1;color:#0f8a7c}.badge.part{background:#fff1dc;color:#c27400}.badge.empty{background:#fde8e8;color:var(--red)}
-.go{width:44px;height:40px;border:0;border-radius:10px;background:var(--orange);color:#fff;font-size:20px}
-.go.in{background:var(--green)}
+.go{width:44px;height:40px;border:0;border-radius:10px;background:var(--green);color:#fff;font-size:20px}
+.go.ferme{background:var(--red)}
 .empty-state{text-align:center;color:var(--mut);padding:50px 10px}
 .c-act{grid-area:act}.c-lieu{grid-area:lieu}.c-date{grid-area:date}.c-hor{grid-area:hor}.c-ins{grid-area:ins}.c-go{grid-area:go}
 .grid{grid-template-areas:"act lieu date hor ins qta go"}
@@ -380,13 +380,13 @@ function listHTML(){
     const n = p.inscrits.length, mine = isMine(p);
     const cls = n >= p.quota ? 'full' : n === 0 ? 'empty' : 'part';
     html += `<div class="row grid ${mine?'mine':''} ${isPast(p)?'past':''}" data-a="open" data-id="${esc(p.id)}">
-      <div class="c-act"><div class="act">${dotHTML(p)}${esc(p.activite)}${mine?'<span class="tag in">Inscrit·e</span>':''}${p.client?'<span class="tag cli">Client</span>':''}</div><div class="sub">${esc(p.ville)}</div></div>
+      <div class="c-act"><div class="act">${esc(p.activite)}${mine?'<span class="tag in">Inscrit·e</span>':''}${p.client?'<span class="tag cli">Client</span>':''}</div><div class="sub">${esc(p.ville)}</div></div>
       <div class="c-lieu">${esc(p.lieu)}</div>
       <div class="c-date">${esc(dateTxt(p))}</div>
       <div class="c-hor">${esc(p.horaire)}</div>
       <div class="c-ins"><span class="badge ${cls}">${n} / ${p.quota}</span></div>
       <div class="c-qta">${badgesHTML(p)}</div>
-      <div class="c-go"><button class="go ${mine?'in':''}" tabindex="-1" aria-hidden="true">→</button></div>
+      <div class="c-go"><button class="go ${isClosed(p)?'ferme':''}" tabindex="-1" title="${isClosed(p)?esc(p.statut):'Ouvert'}" aria-label="${isClosed(p)?esc(p.statut):'Ouvert'}">→</button></div>
     </div>`;
   }
   return html;
@@ -453,7 +453,7 @@ function modalHTML(){
   return `<div class="overlay" data-a="close-bg"><div class="modal" role="dialog" aria-modal="true">
     <button class="close" data-a="close" aria-label="Fermer">×</button>
     <h2>${esc(p.activite)}</h2>
-    <div class="meta"><span>📍 ${esc(p.lieu)}${p.ville?', '+esc(p.ville):''}</span><span>📅 ${esc(dateTxt(p))}</span><span>🕒 ${esc(p.horaire)}</span><span>ID ${esc(p.ref||p.id)}</span>${p.client?'<span>Client</span>':''}<span>${dotHTML(p)}${esc(isClosed(p) ? p.statut : 'Ouvert')}</span></div>
+    <div class="meta"><span>📍 ${esc(p.lieu)}${p.ville?', '+esc(p.ville):''}</span><span>📅 ${esc(dateTxt(p))}</span><span>🕒 ${esc(p.horaire)}</span>${p.client?'<span>Client</span>':''}</div>
     <div class="mq">${badgesHTML(p)}</div>
     ${p.infos?`<div class="infos">${esc(p.infos)}</div>`:''}
     <div class="counts"><div class="cnt"><b>${p.quota}</b>Requis</div><div class="cnt"><b>${n}</b>Inscrits</div><div class="cnt"><b style="color:${libres>0?'var(--orange)':'var(--green)'}">${Math.max(libres,0)}</b>Places libres</div></div>
