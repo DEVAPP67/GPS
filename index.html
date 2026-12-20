@@ -56,6 +56,35 @@ main{max-width:1200px;margin:0 auto;padding:16px}
 .qb.ok{background:#e3f5ea;color:var(--green)}.qb.warn{background:#fff1dc;color:#c27400}.qb.ko{background:#fde8e8;color:var(--red)}.qb.fo{background:#e8eefb;color:var(--navy)}
 .mq{display:flex;gap:6px;flex-wrap:wrap;margin-top:10px}
 
+/* Vue calendrier */
+.vues{display:flex;border:1px solid var(--line);border-radius:10px;overflow:hidden;background:#fff}
+.vue{border:0;background:#fff;padding:7px 12px;color:var(--mut)}
+.vue.on{background:var(--navy);color:#fff}
+.calnav{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:12px 0}
+.calnav .nav{width:36px;height:36px;border:1px solid var(--line);border-radius:10px;background:#fff;font-size:20px;color:var(--navy)}
+.calnav select{font-weight:600;text-transform:capitalize;padding:8px 10px}
+.cal-lg{display:flex;gap:12px;margin-left:auto;font-size:12px;color:var(--mut)}
+.cal-lg span{display:flex;align-items:center;gap:5px}
+.cal-lg i.ev{width:12px;height:12px;padding:0;margin:0;display:inline-block}
+.cal{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px}
+.cal-h{font-size:12px;font-weight:600;color:var(--mut);text-align:center;padding:4px 0}
+.cal-d{background:#fff;border:1px solid var(--line);border-radius:8px;min-height:104px;padding:4px;display:flex;flex-direction:column;gap:3px}
+.cal-d.vide{background:transparent;border-color:transparent}
+.cal-d.passe{opacity:.55}
+.cal-d.auj{border:2px solid var(--navy)}
+.cal-n{font-size:12px;font-weight:600;color:var(--mut)}
+.cal-d.auj .cal-n{color:var(--navy)}
+.ev{display:flex;flex-direction:column;align-items:flex-start;width:100%;text-align:left;border:1px solid;border-radius:6px;padding:2px 5px;font-size:11.5px;line-height:1.3;cursor:pointer}
+.ev .ev-t{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%;font-weight:600}
+.ev .ev-n{font-weight:700;font-size:11px}
+.ev.ok{background:#e3f5ea;border-color:#9fd6b4;color:#1a6b3c}
+.ev.mi{background:#fff1dc;border-color:#f3c98a;color:#8a5200}
+.ev.ko{background:#fde8e8;border-color:#f2a9a9;color:#a32d2d}
+.ev.an{background:#eef0f4;border-color:#d5d9e2;color:#6b7489;text-decoration:line-through}
+.ev.moi{box-shadow:inset 3px 0 0 var(--navy)}
+.ev.past{opacity:.6}
+.agenda{display:none}
+
 /* Fenêtre détail */
 .overlay{position:fixed;inset:0;background:rgba(15,25,45,.45);display:flex;align-items:flex-start;justify-content:center;padding:40px 16px;overflow:auto;z-index:20}
 .modal{background:#fff;border-radius:16px;width:100%;max-width:780px;padding:22px;position:relative}
@@ -102,6 +131,22 @@ select{padding:8px 10px;border:1px solid var(--line);border-radius:8px;backgroun
 .t.err{background:var(--red)}.t.ok{background:var(--green)}
 
 @media(max-width:760px){
+  .cal{display:none}
+  .cal-lg{margin-left:0;width:100%;flex-wrap:wrap}
+  .agenda{display:flex;flex-direction:column;gap:8px}
+  .ag-j{display:grid;grid-template-columns:52px minmax(0,1fr);gap:10px;background:#fff;border:1px solid var(--line);border-radius:12px;padding:10px}
+  .ag-j.auj{border:2px solid var(--navy)}
+  .ag-j.passe{opacity:.55}
+  .ag-d{display:flex;flex-direction:column;align-items:center;justify-content:flex-start;color:var(--navy)}
+  .ag-jn{font-size:12px;text-transform:uppercase;color:var(--mut)}
+  .ag-num{font-size:24px;font-weight:700;line-height:1.1}
+  .ag-ev{display:flex;flex-direction:column;gap:6px}
+  .agenda .ev{padding:7px 10px;font-size:14px;border-radius:10px}
+  .agenda .ev .ev-t{white-space:normal;font-size:15px}
+  .agenda .ev .ev-n{font-size:12px}
+  .agenda .ev .ev-h{font-size:12.5px;font-weight:400;margin-top:2px}
+  .calnav select{flex:1}
+  .vues{width:100%}.vue{flex:1}
   .top{padding:10px 12px;gap:8px}.brand small{display:none}.me-role{display:none}.brand>div{min-width:0}.tdesc{display:none}.brand b{font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.cross{width:30px;height:30px;font-size:18px}
   main{padding:10px}
   .thead{display:none}
@@ -136,7 +181,7 @@ const store = {
   del(k){ try{ localStorage.removeItem(k); }catch(e){} },
 };
 const KEY = 'postes_secours_session';
-const S = { session:null, names:null, loginId:'', data:null, filtre:'tous', passes:false, q:'', open:null, busy:false, confirm:null };
+const S = { vue:(store.get('gps_vue')||'liste'), mois:null, session:null, names:null, loginId:'', data:null, filtre:'tous', passes:false, q:'', open:null, busy:false, confirm:null };
 const $app = document.getElementById('app');
 
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -385,23 +430,98 @@ function mainHTML(){
     ${demoBanner()}
     <main>
       <div class="toolbar">
+        <div class="vues" role="group" aria-label="Affichage">
+          <button class="vue ${S.vue==='liste'?'on':''}" data-a="vue" data-v="liste" aria-pressed="${S.vue==='liste'}">☰ Liste</button>
+          <button class="vue ${S.vue==='cal'?'on':''}" data-a="vue" data-v="cal" aria-pressed="${S.vue==='cal'}">▦ Calendrier</button>
+        </div>
         <div class="chips">${chip('tous','Tous les postes')}${chip('miens','Mes postes ('+nbMiens+')')}${chip('libres','Places libres')}</div>
         <input id="q" type="search" placeholder="Rechercher une activité, un lieu…" value="${esc(S.q)}">
-        <label class="sw"><input type="checkbox" id="passes" ${S.passes?'checked':''}> Postes passés</label>
+        ${S.vue==='liste' ? `<label class="sw"><input type="checkbox" id="passes" ${S.passes?'checked':''}> Postes passés</label>` : ''}
       </div>
-      <div class="thead grid"><div class="c-act">Activité</div><div class="c-lieu">Lieu</div><div class="c-date">Date</div><div class="c-hor">Horaire</div><div class="c-ins">Inscrits</div><div class="c-qta">Quotas</div><div class="c-go"></div></div>
-      <div id="list">${listHTML()}</div>
+      ${S.vue==='liste' ? '<div class="thead grid"><div class="c-act">Activité</div><div class="c-lieu">Lieu</div><div class="c-date">Date</div><div class="c-hor">Horaire</div><div class="c-ins">Inscrits</div><div class="c-qta">Quotas</div><div class="c-go"></div></div>' : ''}
+      <div id="list">${contenuHTML()}</div>
     </main>`;
 }
 
-function visiblePostes(){
+function visiblePostes(avecPasses){
   const q = S.q.trim().toLowerCase();
   return S.data.postes
-    .filter(p => S.passes || !isPast(p))
+    .filter(p => avecPasses || S.passes || !isPast(p))
     .filter(p => S.filtre !== 'miens' || isMine(p))
     .filter(p => S.filtre !== 'libres' || (!motifRefus(p, S.data.user.fonction) && !fermeManuel(p) && !isPast(p) && !isMine(p)))
     .filter(p => !q || [p.activite,p.lieu,p.ville,p.id].join(' ').toLowerCase().includes(q))
     .sort((a,b) => startKey(a).localeCompare(startKey(b)));
+}
+
+const contenuHTML = () => S.vue === 'cal' ? calHTML() : listHTML();
+const rafraichirContenu = () => { document.getElementById('list').innerHTML = contenuHTML(); };
+
+// État d'un poste pour le calendrier : ok (complet + chefs), mi (incomplet), ko (critique), an (annulé)
+function etat(p){
+  if(/annul/i.test(p.statut||'')) return 'an';
+  const a = analyse(p);
+  if(a.effectif >= p.quota && !a.chefsManquants) return 'ok';
+  if(a.chefsManquants || a.effectif < p.quota/2) return 'ko';
+  return 'mi';
+}
+const MOIS_FR = m => { const [y,mm] = m.split('-').map(Number); return new Date(y, mm-1, 1).toLocaleDateString('fr-FR',{month:'long', year:'numeric'}); };
+const decalerMois = (m, n) => { const [y,mm] = m.split('-').map(Number); const d = new Date(y, mm-1+n, 1); return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0'); };
+function moisDisponibles(){
+  const ms = S.data.postes.map(p => (p.dateDebut||'').slice(0,7)).filter(Boolean);
+  ms.push(today().slice(0,7), S.mois);
+  const min = ms.reduce((a,b) => a < b ? a : b), max = ms.reduce((a,b) => a > b ? a : b);
+  const out = []; for(let m = min; m <= max; m = decalerMois(m,1)) out.push(m);
+  return out;
+}
+function evHTML(p, long){
+  const a = analyse(p), mine = isMine(p), e = etat(p);
+  const multi = p.dateFin && p.dateFin !== p.dateDebut;
+  const info = [];
+  if(a.chefsManquants) info.push((a.co2Absent ? 'CO2' : 'CO1') + ' absent');
+  if(long && !p.formation && a.effectif < p.quota) info.push((p.quota - a.effectif) + ' place' + (p.quota - a.effectif > 1 ? 's' : ''));
+  return `<button class="ev ${e} ${mine?'moi':''} ${isPast(p)?'past':''}" data-a="open" data-id="${esc(p.id)}"
+      title="${esc(p.activite)} · ${esc(p.horaire)} · ${a.effectif}/${p.quota}${info.length?' · '+esc(info.join(', ')):''}">
+    <span class="ev-n">${a.effectif}/${p.quota}</span>
+    <span class="ev-t">${mine?'✓ ':''}${esc(p.activite)}${multi?' ↦':''}</span>
+    ${long ? `<span class="ev-h">${esc(p.horaire)} · ${esc(p.lieu)}${info.length?' · <b>'+esc(info.join(' · '))+'</b>':''}</span>` : ''}
+  </button>`;
+}
+function calHTML(){
+  if(!S.mois) S.mois = today().slice(0,7);
+  const [y,m] = S.mois.split('-').map(Number);
+  const nbJours = new Date(y, m, 0).getDate();
+  const decal = (new Date(y, m-1, 1).getDay() + 6) % 7; // lundi = 0
+  const parJour = {};
+  visiblePostes(true).forEach(p => {
+    if((p.dateDebut||'').slice(0,7) !== S.mois) return;
+    (parJour[+p.dateDebut.slice(8,10)] = parJour[+p.dateDebut.slice(8,10)] || []).push(p);
+  });
+  const auj = today(), iso = d => S.mois + '-' + String(d).padStart(2,'0');
+  const nav = `<div class="calnav">
+      <button class="nav" data-a="mois" data-v="-1" aria-label="Mois précédent">‹</button>
+      <select id="mois" aria-label="Mois">${moisDisponibles().map(x => `<option value="${x}" ${x===S.mois?'selected':''}>${esc(MOIS_FR(x))}</option>`).join('')}</select>
+      <button class="nav" data-a="mois" data-v="1" aria-label="Mois suivant">›</button>
+      <button class="chip" data-a="mois" data-v="0">Aujourd'hui</button>
+      <div class="cal-lg"><span><i class="ev ok"></i>Complet</span><span><i class="ev mi"></i>Incomplet</span><span><i class="ev ko"></i>Critique</span><span><i class="ev an"></i>Annulé</span></div>
+    </div>`;
+  // Ordinateur : grille du mois
+  let grille = '<div class="cal">' + ['Lun','Mar','Mer','Jeu','Ven','Sam','Dim'].map(j => `<div class="cal-h">${j}</div>`).join('');
+  for(let i = 0; i < decal; i++) grille += '<div class="cal-d vide"></div>';
+  for(let d = 1; d <= nbJours; d++){
+    const ps = (parJour[d]||[]).sort((a,b) => startKey(a).localeCompare(startKey(b)));
+    grille += `<div class="cal-d ${iso(d)===auj?'auj':''} ${iso(d)<auj?'passe':''}"><div class="cal-n">${d}</div>${ps.map(p => evHTML(p,false)).join('')}</div>`;
+  }
+  grille += '</div>';
+  // Mobile : agenda vertical, un bloc par jour avec des postes
+  const jours = Object.keys(parJour).map(Number).sort((a,b) => a-b);
+  const agenda = '<div class="agenda">' + (jours.length ? jours.map(d => {
+    const dt = new Date(y, m-1, d);
+    return `<div class="ag-j ${iso(d)===auj?'auj':''} ${iso(d)<auj?'passe':''}">
+      <div class="ag-d"><span class="ag-jn">${dt.toLocaleDateString('fr-FR',{weekday:'short'})}</span><span class="ag-num">${d}</span></div>
+      <div class="ag-ev">${parJour[d].sort((a,b) => startKey(a).localeCompare(startKey(b))).map(p => evHTML(p,true)).join('')}</div>
+    </div>`;
+  }).join('') : '<div class="empty-state">Aucun poste ce mois-ci.</div>') + '</div>';
+  return nav + grille + agenda;
 }
 
 function listHTML(){
@@ -508,6 +628,8 @@ $app.addEventListener('click', e => {
     case 'logout': logout(); break;
     case 'refresh': refreshSilencieux(); break;
     case 'filtre': S.filtre = el.dataset.v; render(); break;
+    case 'vue': S.vue = el.dataset.v; store.set('gps_vue', S.vue); render(); break;
+    case 'mois': { const n = +el.dataset.v; S.mois = n === 0 ? today().slice(0,7) : decalerMois(S.mois || today().slice(0,7), n); rafraichirContenu(); break; }
     case 'open': S.open = el.dataset.id; S.confirm = null; render(); break;
     case 'close': case 'close-bg': S.open = null; S.confirm = null; render(); break;
     case 'inscrire': {
@@ -542,7 +664,8 @@ $app.addEventListener('click', e => {
 $app.addEventListener('change', e => {
   const t = e.target;
   if(t.id === 'who'){ S.loginId = t.value; render(); const p = document.getElementById('pin'); if(p) p.focus(); }
-  else if(t.id === 'passes'){ S.passes = t.checked; document.getElementById('list').innerHTML = listHTML(); }
+  else if(t.id === 'passes'){ S.passes = t.checked; rafraichirContenu(); }
+  else if(t.id === 'mois'){ S.mois = t.value; rafraichirContenu(); }
   else if(t.dataset.a === 'fonction'){
     const sid = t.dataset.sid, id = S.open, fn = t.value;
     call('fonction', {posteId:id, secouristeId:sid, fonction:fn}, 'Fonction modifiée', d => {
@@ -556,7 +679,7 @@ $app.addEventListener('change', e => {
 });
 
 $app.addEventListener('input', e => {
-  if(e.target.id === 'q'){ S.q = e.target.value; document.getElementById('list').innerHTML = listHTML(); }
+  if(e.target.id === 'q'){ S.q = e.target.value; rafraichirContenu(); }
 });
 
 document.addEventListener('keydown', e => {
