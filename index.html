@@ -149,38 +149,71 @@ function fmtDate(iso){
 const dateTxt = p => !p.dateDebut ? (p.dateTexte||'') : (p.dateFin && p.dateFin !== p.dateDebut) ? fmtDate(p.dateDebut)+' au '+fmtDate(p.dateFin) : fmtDate(p.dateDebut);
 const isPast = p => (p.dateFin || p.dateDebut || '') < today();
 const isMine = p => p.inscrits.some(i => i.id === S.data.user.id);
-const isClosed = p => /ferm|annul|complet/i.test(p.statut || '');
+// Fermé à la main dans le Sheet (Fermé / Annulé)
+const fermeManuel = p => /ferm|annul/i.test(p.statut || '');
+// Fermé = fermé à la main OU quota atteint
+const isClosed = p => fermeManuel(p) || analyse(p).plein;
+const statutTxt = p => fermeManuel(p) ? p.statut : analyse(p).plein ? 'Complet' : 'Ouvert';
 const rank = f => { const i = S.data.fonctions.indexOf(f); return i < 0 ? 99 : i; };
 const startKey = p => { const m = String(p.horaire||'').match(/(\d{1,2})\s*[:hH]\s*(\d{2})?/); return (p.dateDebut||'') + ' ' + (m ? m[1].padStart(2,'0')+':'+(m[2]||'00') : '00:00'); };
 const CHEFS = ['CO2','CO1'];
 const isChef = f => CHEFS.includes(f);
-// Besoins d'un poste : CO2 à partir du seuil, sinon un CO1 fait office de chef de poste
-function quotas(p){
-  const r = S.data.regles || {}, seuil = r.seuilCO2 || 8, min1 = r.minCO1 || 4;
-  const besoinCO2 = !p.formation && p.quota >= seuil ? 1 : 0, besoinCO1 = !p.formation && p.quota >= min1 ? 1 : 0;
-  const n = f => p.inscrits.filter(i => i.fonction === f).length;
-  const co2 = n('CO2'), co1 = n('CO1');
-  const co2Absent = besoinCO2 > 0 && co2 < 1;
-  const co1Absent = besoinCO1 > 0 && (besoinCO2 ? co1 + Math.max(co2-1,0) : co1 + co2) < 1;
-  const pseBesoin = Math.max(p.quota - besoinCO2 - besoinCO1, 0);
-  // Les chefs en plus de ceux exigés comptent comme secouristes (ex. un CO2 sur un poste de 2)
-  const chefs = p.inscrits.filter(i => isChef(i.fonction)).length;
-  const pse = p.inscrits.length - Math.min(chefs, besoinCO1 + besoinCO2);
-  return { besoinCO2, besoinCO1, co2Absent, co1Absent, pseBesoin, pse };
+const CLASSE_PSE2 = ['CO2','CO1','PSE2'];
+const REGLES_DEFAUT = {seuilCO2:8, minCO1:4, maxEquipes:2, surclassement:true, maxStagiaires:1};
+const regles = () => Object.assign({}, REGLES_DEFAUT, (S.data && S.data.regles) || {});
+
+// Répartition : au plus maxEquipes équipes (3 PSE2 + 1 PSE1), le reste en binômes (1 PSE2 + 1 PSE1)
+function repartition(quota, r){
+  const eq = Math.min(r.maxEquipes, Math.floor(quota/4)), reste = quota - 4*eq;
+  const pse2 = 3*eq + Math.floor(reste/2) + (reste%2);
+  return { pse2, pse1: quota - pse2 };
 }
-// Peut-on encore accueillir quelqu'un de cette fonction (hors admin) ?
-function placeDispo(p, f){
-  if(p.inscrits.length >= p.quota) return false;
-  if(isChef(f)) return true;
-  const q = quotas(p);
-  return q.pse < q.pseBesoin;
+// État d'un poste (même logique que le serveur)
+function analyse(p, r){
+  r = r || regles();
+  const fn = p.inscrits.map(i => i.fonction);
+  const rep = p.formation ? {pse2:0, pse1:0} : repartition(p.quota, r);
+  const stag = fn.filter(f => f === 'Stagiaire').length;
+  const q2 = fn.filter(f => CLASSE_PSE2.includes(f)).length, q1 = fn.filter(f => f === 'PSE1').length;
+  const effectif = fn.length - stag;
+  const f2 = Math.min(q2, rep.pse2);
+  const debord = r.surclassement ? Math.max(q2 - rep.pse2, 0) : 0;
+  const f1 = Math.min(q1 + debord, rep.pse1);
+  const b2 = !p.formation && p.quota >= r.seuilCO2 ? 1 : 0, b1 = !p.formation && p.quota >= r.minCO1 ? 1 : 0;
+  const co2 = fn.filter(f => f === 'CO2').length, co1 = fn.filter(f => f === 'CO1').length;
+  const co2Absent = b2 > 0 && co2 < 1;
+  const co1Absent = b1 > 0 && (b2 ? co1 + Math.max(co2-1,0) : co1 + co2) < 1;
+  return { rep, stag, effectif, q2, q1, f2, f1, libres2: rep.pse2 - f2, libres1: rep.pse1 - f1,
+    co1Absent, co2Absent, chefsManquants: (co1Absent?1:0) + (co2Absent?1:0), plein: effectif >= p.quota };
+}
+// '' si la fonction f peut prendre une place (hors admin), sinon le motif
+function motifRefus(p, f, r){
+  r = r || regles();
+  const a = analyse(p, r);
+  if(f === 'Stagiaire') return a.stag < r.maxStagiaires ? '' : 'Plus de place stagiaire sur ce poste.';
+  if(a.plein) return 'Poste complet : contacte un admin.';
+  if(p.formation) return '';
+  // places restantes au total : celles des chefs manquants leur sont réservées
+  const reservees = (p.quota - a.effectif) - a.chefsManquants <= 0;
+  if(isChef(f)) return (a.libres2 > 0 || (r.surclassement && a.libres1 > 0)) ? '' : 'Plus de place pour ta fonction sur ce poste.';
+  if(reservees) return 'Les places restantes sont réservées aux chefs (CO1/CO2).';
+  if(f === 'PSE2'){
+    if(a.libres2 - a.chefsManquants > 0) return '';
+    if(r.surclassement && a.libres1 > 0) return '';
+    return a.libres2 > 0 ? 'Les places PSE2 restantes sont réservées aux chefs (CO1/CO2).' : 'Plus de place PSE2 sur ce poste.';
+  }
+  if(f === 'PSE1') return a.libres1 > 0 ? '' : 'Plus de place PSE1 sur ce poste.';
+  return 'Fonction non reconnue : contacte un admin.';
 }
 function badgesHTML(p){
   if(p.formation) return '<span class="qb fo">Formation</span>';
-  const q = quotas(p);
-  let h = `<span class="qb ${q.pse >= q.pseBesoin ? 'ok' : 'warn'}" title="PSE1 / PSE2 / stagiaires inscrits sur le besoin">PSE1/2 ${q.pse}/${q.pseBesoin}</span>`;
-  if(q.co1Absent) h += '<span class="qb ko">CO1 absent</span>';
-  if(q.co2Absent) h += '<span class="qb ko">CO2 absent</span>';
+  const a = analyse(p);
+  const b = (lib, f, t) => `<span class="qb ${f >= t ? 'ok' : 'warn'}">${lib} ${f}/${t}</span>`;
+  // effectifs réels par qualification (les CO comptent en PSE2)
+  let h = b('PSE2', a.q2, a.rep.pse2) + (a.rep.pse1 ? b('PSE1', a.q1, a.rep.pse1) : '');
+  if(a.co1Absent) h += '<span class="qb ko">CO1 absent</span>';
+  if(a.co2Absent) h += '<span class="qb ko">CO2 absent</span>';
+  if(a.stag) h += `<span class="qb fo">${a.stag} stagiaire${a.stag>1?'s':''}</span>`;
   return h;
 }
 const dotHTML = p => isClosed(p)
@@ -365,7 +398,7 @@ function visiblePostes(){
   return S.data.postes
     .filter(p => S.passes || !isPast(p))
     .filter(p => S.filtre !== 'miens' || isMine(p))
-    .filter(p => S.filtre !== 'libres' || (placeDispo(p, S.data.user.fonction) && !isClosed(p) && !isMine(p)))
+    .filter(p => S.filtre !== 'libres' || (!motifRefus(p, S.data.user.fonction) && !fermeManuel(p) && !isPast(p) && !isMine(p)))
     .filter(p => !q || [p.activite,p.lieu,p.ville,p.id].join(' ').toLowerCase().includes(q))
     .sort((a,b) => startKey(a).localeCompare(startKey(b)));
 }
@@ -377,7 +410,7 @@ function listHTML(){
   for(const p of ps){
     const m = p.dateDebut ? new Date(p.dateDebut.slice(0,10)+'T12:00').toLocaleDateString('fr-FR',{month:'long',year:'numeric'}) : 'Sans date';
     if(m !== mois){ mois = m; html += `<div class="month">${esc(m)}</div>`; }
-    const n = p.inscrits.length, mine = isMine(p);
+    const n = analyse(p).effectif, mine = isMine(p);
     const cls = n >= p.quota ? 'full' : n === 0 ? 'empty' : 'part';
     html += `<div class="row grid ${mine?'mine':''} ${isPast(p)?'past':''}" data-a="open" data-id="${esc(p.id)}">
       <div class="c-act"><div class="act">${esc(p.activite)}${mine?'<span class="tag in">Inscrit·e</span>':''}${p.client?'<span class="tag cli">Client</span>':''}</div><div class="sub">${esc(p.ville)}</div></div>
@@ -386,7 +419,7 @@ function listHTML(){
       <div class="c-hor">${esc(p.horaire)}</div>
       <div class="c-ins"><span class="badge ${cls}">${n} / ${p.quota}</span></div>
       <div class="c-qta">${badgesHTML(p)}</div>
-      <div class="c-go"><button class="go ${isClosed(p)?'ferme':''}" tabindex="-1" title="${isClosed(p)?esc(p.statut):'Ouvert'}" aria-label="${isClosed(p)?esc(p.statut):'Ouvert'}">→</button></div>
+      <div class="c-go"><button class="go ${isClosed(p)?'ferme':''}" tabindex="-1" title="${esc(statutTxt(p))}" aria-label="${esc(statutTxt(p))}">→</button></div>
     </div>`;
   }
   return html;
@@ -401,9 +434,10 @@ function modalHTML(){
   const p = S.data.postes.find(x => x.id === S.open);
   if(!p){ S.open = null; return ''; }
   const u = S.data.user, adm = u.admin;
-  const n = p.inscrits.length, libres = p.quota - n;
+  const n = analyse(p).effectif, libres = p.quota - n;
   const mine = p.inscrits.find(i => i.id === u.id);
-  const past = isPast(p), closed = isClosed(p);
+  const past = isPast(p), closed = fermeManuel(p);
+  // un poste complet reste modifiable (on peut s'en retirer) ; fermé à la main ou passé : non
   const selfOk = adm || (!past && !closed);
 
   const ins = [...p.inscrits].sort((a,b) => rank(a.fonction)-rank(b.fonction) || a.nom.localeCompare(b.nom,'fr'));
@@ -427,10 +461,8 @@ function modalHTML(){
     self = `<p class="note" style="margin:0">${past?'Ce poste est passé.':'Inscriptions fermées sur ce poste.'}</p>`;
   } else if(!S.data.fonctions.includes(u.fonction)){
     self = `<p class="warn" style="margin:0">Ta fonction n'est pas renseignée : contacte un admin pour t'inscrire.</p>`;
-  } else if(libres <= 0){
-    self = `<p class="warn" style="margin:0">Poste complet.</p>`;
-  } else if(!adm && !placeDispo(p, u.fonction)){
-    self = `<p class="warn" style="margin:0">Les places restantes sont réservées aux chefs (CO1/CO2).</p>`;
+  } else if(!adm && motifRefus(p, u.fonction)){
+    self = `<p class="warn" style="margin:0">${esc(motifRefus(p, u.fonction))}</p>`;
   } else {
     self = `<div class="line"><span class="note">Tu seras inscrit·e comme <b>${esc(u.fonction)}</b></span>
       <button class="btn pri" data-a="inscrire">M'inscrire</button></div>`;
@@ -441,7 +473,7 @@ function modalHTML(){
     const pris = new Set(p.inscrits.map(i => i.id));
     const dispo = (S.data.secouristes||[]).filter(s => !pris.has(s.id)).sort((a,b) => (a.nom+a.prenom).localeCompare(b.nom+b.prenom,'fr'));
     admin = `<div class="box"><h3>Admin · ajouter un secouriste</h3>
-      ${libres <= 0 ? '<p class="warn" style="margin:0">Quota atteint. Pour ajouter quelqu\'un, augmente le quota dans le Google Sheet.</p>' : `
+      ${libres <= 0 ? '<p class="note" style="margin:0 0 8px">Quota atteint : en tant qu\'admin, tu peux quand même ajouter quelqu\'un.</p>' : ''}${`
       <div class="line">
         <select id="addSec"><option value="">— Choisir —</option>${dispo.map(s => `<option value="${esc(s.id)}">${esc(s.nom)} ${esc(s.prenom)} · ${esc(s.fonction||'fonction ?')}${s.mineur?' (-18)':''}</option>`).join('')}</select>
         ${fnSelect('addFn', S.data.fonctions, 'PSE1')}
@@ -559,7 +591,7 @@ const Demo = (() => {
     ['257238','USR008','PSE2'],['257238','USR007','Stagiaire'],['263719','USR009','PSE2'],['263719','USR010','PSE1'],['263719','USR006','PSE1'],
     ['262025','USR002','CO1'],['263789-1','USR011','CO1'],['250001','USR001','CO2'],['250001','USR006','PSE1']].map(x => ({posteId:x[0],secId:x[1],fonction:x[2]}));
   const data = u => ({
-    user: Object.assign({}, u), fonctions:FN, regles:{seuilCO2:SEUIL,minCO1:MIN1}, aujourdhui:isoLocal(new Date()),
+    user: Object.assign({}, u), fonctions:FN, regles:REGLES_DEFAUT, aujourdhui:isoLocal(new Date()),
     postes: postes.map(p => Object.assign({}, p, {inscrits: ins.filter(i => i.posteId === p.id).map(i => { const s = sec.find(x => x.id === i.secId); return {id:s.id,nom:s.nom,prenom:s.prenom,telephone:s.telephone,fonction:i.fonction,mineur:s.mineur}; })})),
     secouristes: u.admin ? sec.map(s => ({id:s.id,nom:s.nom,prenom:s.prenom,fonction:s.fonction,mineur:s.mineur})) : undefined,
   });
@@ -578,11 +610,9 @@ const Demo = (() => {
         const f = u.admin && b.fonction ? b.fonction : c.fonction;
         if(!FN.includes(f)) throw new Error(u.admin ? 'Choisis une fonction.' : 'Ta fonction n\'est pas renseignée : contacte un admin.');
         if(deja.some(i => i.secId === cibleId)) throw new Error('Déjà inscrit·e sur ce poste.');
-        if(deja.length >= p.quota) throw new Error('Poste complet ('+deja.length+' / '+p.quota+').');
-        if(!u.admin && !CH.includes(f)){
-          const pse = p.formation ? p.quota : p.quota - (p.quota >= SEUIL ? 1 : 0) - (p.quota >= MIN1 ? 1 : 0);
-          const chefsReq = p.quota - pse, chefs = deja.filter(i => CH.includes(i.fonction)).length;
-          if(deja.length - Math.min(chefs, chefsReq) >= pse) throw new Error('Les places restantes sont réservées aux chefs (CO1/CO2).');
+        if(!u.admin){
+          const motif = motifRefus(Object.assign({}, p, {inscrits: deja.map(i => ({fonction:i.fonction}))}), f, REGLES_DEFAUT);
+          if(motif) throw new Error(motif);
         }
         ins.push({posteId:p.id, secId:cibleId, fonction:f});
       } else if(b.action === 'desinscrire'){
