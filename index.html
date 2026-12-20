@@ -71,6 +71,7 @@ main{max-width:1200px;margin:0 auto;padding:16px}
 .av{grid-area:av;width:36px;height:36px;border-radius:50%;background:#dfe6f3;color:var(--navy);display:grid;place-items:center;font-weight:700;font-size:13px}
 .nm{grid-area:nm;font-weight:600}.tel{grid-area:tel}.fn{grid-area:fn}.ix{grid-area:x;text-align:right}
 .tel a{color:var(--txt);text-decoration:none}
+.ext{background:#e8eefb;color:var(--navy);border-radius:999px;font-size:11px;padding:1px 7px;font-weight:700;margin-left:4px}
 .m18{background:var(--red);color:#fff;border-radius:999px;font-size:11px;padding:1px 6px;font-weight:700;margin-left:4px}
 .box{background:var(--bg);border-radius:12px;padding:14px;margin-top:16px}
 .box h3{margin:0 0 10px;font-size:15px}
@@ -447,7 +448,7 @@ function modalHTML(){
     const k = 'rm-'+i.id;
     return `<div class="it ${isMe?'moi':''}">
       <div class="av">${esc(initials(i))}</div>
-      <div class="nm">${esc(i.nom)} ${esc(i.prenom)}${i.mineur?'<span class="m18">-18</span>':''}</div>
+      <div class="nm">${esc(i.nom)} ${esc(i.prenom)}${i.mineur?'<span class="m18">-18</span>':''}${i.externe?'<span class="ext">Externe</span>':''}</div>
       <div class="tel">${i.telephone?`<a href="tel:${esc(telHref(i.telephone))}">${esc(i.telephone)}</a>`:''}</div>
       <div class="fn">${adm ? fnSelect('fn-'+i.id, S.data.fonctions, i.fonction, `data-a="fonction" data-sid="${esc(i.id)}"`) : esc(i.fonction)}</div>
       <div class="ix">${canRemove ? `<button class="btn out sm ${S.confirm===k?'confirm':''}" data-a="desinscrire" data-sid="${esc(i.id)}" data-k="${k}">${S.confirm===k?'Confirmer ?':(isMe?'Me retirer':'Retirer')}</button>` : ''}</div>
@@ -475,7 +476,7 @@ function modalHTML(){
     admin = `<div class="box"><h3>Admin · ajouter un secouriste</h3>
       ${libres <= 0 ? '<p class="note" style="margin:0 0 8px">Quota atteint : en tant qu\'admin, tu peux quand même ajouter quelqu\'un.</p>' : ''}${`
       <div class="line">
-        <select id="addSec"><option value="">— Choisir —</option>${dispo.map(s => `<option value="${esc(s.id)}">${esc(s.nom)} ${esc(s.prenom)} · ${esc(s.fonction||'fonction ?')}${s.mineur?' (-18)':''}</option>`).join('')}</select>
+        <select id="addSec"><option value="">— Choisir —</option>${dispo.map(s => `<option value="${esc(s.id)}">${esc(s.nom)} ${esc(s.prenom)} · ${esc(s.fonction||'fonction ?')}${s.mineur?' (-18)':''}${s.externe?' · externe':''}</option>`).join('')}</select>
         ${fnSelect('addFn', S.data.fonctions, 'PSE1')}
         <button class="btn pri" data-a="ajouter">Inscrire</button>
       </div>`}
@@ -522,7 +523,7 @@ $app.addEventListener('click', e => {
       const fn = document.getElementById('addFn').value, id = S.open;
       const sc = (S.data.secouristes||[]).find(x => x.id === sid) || {};
       call('inscrire', {posteId:id, secouristeId:sid, fonction:fn}, 'Secouriste inscrit·e', d => {
-        d.postes.find(p => p.id === id).inscrits.push({id:sid, nom:sc.nom||'', prenom:sc.prenom||'', telephone:'', fonction:fn, mineur:!!sc.mineur});
+        d.postes.find(p => p.id === id).inscrits.push({id:sid, nom:sc.nom||'', prenom:sc.prenom||'', telephone:'', fonction:fn, mineur:!!sc.mineur, externe:!!sc.externe});
       });
       break;
     }
@@ -571,8 +572,8 @@ const Demo = (() => {
     ['USR001','MARTIN','Léa','CO2',true],['USR002','BERNARD','Hugo','CO1'],['USR003','PETIT','Camille','PSE2'],
     ['USR004','ROBERT','Nathan','PSE2'],['USR005','RICHARD','Inès','PSE1'],['USR006','DURAND','Lucas','PSE1'],
     ['USR007','LEROY','Chloé','Stagiaire'],['USR008','MOREAU','Tom','PSE2',false,true],['USR009','SIMON','Manon','PSE2'],
-    ['USR010','LAURENT','Jules','PSE1'],['USR011','MICHEL','Sarah','CO1',true],['USR012','GARCIA','Noé',''],
-  ].map((s,i) => ({id:s[0],nom:s[1],prenom:s[2],fonction:s[3],admin:!!s[4],mineur:!!s[5],telephone:'06 00 00 00 '+String(i+1).padStart(2,'0')}));
+    ['USR010','LAURENT','Jules','PSE1'],['USR011','MICHEL','Sarah','CO1',true],['USR012','GARCIA','Noé',''],['USR047','ENGELEN','Sebastian','PSE2',false,false,true],
+  ].map((s,i) => ({id:s[0],nom:s[1],prenom:s[2],fonction:s[3],admin:!!s[4],mineur:!!s[5],externe:!!s[6],telephone:'06 00 00 00 '+String(i+1).padStart(2,'0')}));
   const postes = [
     ['264757','Fête de Noël Soprema','Siège entreprise Strasbourg',j(1),j(1),'11:30-15:30',2],
     ['257238','BIGFLO & OLI','Zénith',j(1),j(1),'18:00-23:30',9],
@@ -588,18 +589,18 @@ const Demo = (() => {
     ['250001','Marché de Noël','Place Kléber',j(-5),j(-5),'10:00-20:00',4],
   ].map(p => ({formation:/RECYCLAGE|FORMATION|PICF|STAGE/i.test(p[1]),id:p[0],ref:p[0].split('-')[0],activite:p[1],ville:'STRASBOURG',lieu:p[2],dateDebut:p[3],dateFin:p[4],horaire:p[5],quota:p[6],client:false,statut:p[7]||'Ouvert',infos:p[0]==='257238'?'RDV 17h15 au local, tenue complète.':''}));
   let ins = [['264757','USR001','CO2'],['264757','USR005','PSE1'],['257238','USR002','CO1'],['257238','USR003','PSE2'],['257238','USR004','PSE2'],
-    ['257238','USR008','PSE2'],['257238','USR007','Stagiaire'],['263719','USR009','PSE2'],['263719','USR010','PSE1'],['263719','USR006','PSE1'],
+    ['257238','USR008','PSE2'],['257238','USR007','Stagiaire'],['263719','USR009','PSE2'],['257238','USR047','PSE2'],['263719','USR010','PSE1'],['263719','USR006','PSE1'],
     ['262025','USR002','CO1'],['263789-1','USR011','CO1'],['250001','USR001','CO2'],['250001','USR006','PSE1']].map(x => ({posteId:x[0],secId:x[1],fonction:x[2]}));
   const data = u => ({
     user: Object.assign({}, u), fonctions:FN, regles:REGLES_DEFAUT, aujourdhui:isoLocal(new Date()),
-    postes: postes.map(p => Object.assign({}, p, {inscrits: ins.filter(i => i.posteId === p.id).map(i => { const s = sec.find(x => x.id === i.secId); return {id:s.id,nom:s.nom,prenom:s.prenom,telephone:s.telephone,fonction:i.fonction,mineur:s.mineur}; })})),
-    secouristes: u.admin ? sec.map(s => ({id:s.id,nom:s.nom,prenom:s.prenom,fonction:s.fonction,mineur:s.mineur})) : undefined,
+    postes: postes.map(p => Object.assign({}, p, {inscrits: ins.filter(i => i.posteId === p.id).map(i => { const s = sec.find(x => x.id === i.secId); return {id:s.id,nom:s.nom,prenom:s.prenom,telephone:s.telephone,fonction:i.fonction,mineur:s.mineur,externe:s.externe}; })})),
+    secouristes: u.admin ? sec.map(s => ({id:s.id,nom:s.nom,prenom:s.prenom,fonction:s.fonction,mineur:s.mineur,externe:s.externe})) : undefined,
   });
   function handle(b){
     try{
-      if(b.action === 'names') return {ok:true, names:sec.map(s => ({id:s.id,nom:s.nom,prenom:s.prenom,code:false})).sort((a,c) => a.nom.localeCompare(c.nom))};
+      if(b.action === 'names') return {ok:true, names:sec.filter(s => !s.externe).map(s => ({id:s.id,nom:s.nom,prenom:s.prenom,code:false})).sort((a,c) => a.nom.localeCompare(c.nom))};
       const u = sec.find(s => s.id === String(b.userId));
-      if(!u) throw new Error('AUTH: Utilisateur inconnu.');
+      if(!u || u.externe) throw new Error('AUTH: Utilisateur inconnu.');
       const p = postes.find(x => x.id === String(b.posteId));
       const cibleId = String(b.secouristeId || u.id);
       const modifiable = () => { if(u.admin) return; if(/ferm|annul/i.test(p.statut)) throw new Error('Inscriptions fermées sur ce poste : contacte un admin.'); if(p.dateFin < isoLocal(new Date())) throw new Error('Ce poste est passé.'); };
