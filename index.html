@@ -130,7 +130,32 @@ select{padding:8px 10px;border:1px solid var(--line);border-radius:8px;backgroun
 .t{background:#1d2433;color:#fff;padding:10px 16px;border-radius:10px;box-shadow:0 8px 24px rgba(0,0,0,.2);font-size:14px;max-width:90vw}
 .t.err{background:var(--red)}.t.ok{background:var(--green)}
 
+/* Nouveau poste */
+.add{border:0;border-radius:10px;background:var(--green);color:#fff;font-weight:700;padding:9px 14px}
+.fm{max-width:520px}
+.fm label,.fm .lb{display:block;font-size:13px;font-weight:600;color:var(--mut);margin:16px 0 6px}
+.fm input,.fm select{width:100%;min-width:0;height:46px;padding:0 12px;border:1px solid var(--line);border-radius:10px;background:#fff;font-size:16px;color:var(--txt)}
+.fm input[type=date],.fm input[type=time]{-webkit-appearance:none;appearance:none;text-align:left}
+.seg{display:flex;gap:8px;flex-wrap:wrap}
+.sg{flex:1;min-width:52px;height:46px;border:1px solid var(--line);border-radius:10px;background:#fff;font-weight:600;color:var(--txt);padding:0 8px}
+.sg.on{background:var(--navy);border-color:var(--navy);color:#fff}
+.sg.on.st-f{background:var(--red);border-color:var(--red)}
+.sg.on.st-a{background:var(--mut);border-color:var(--mut)}
+.seg+input{margin-top:8px}
+.fm .seg select{flex:1.6;width:auto;min-width:92px}
+.fm .seg select.on{background:var(--navy);border-color:var(--navy);color:#fff}
+.hh{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px}
+.hh label{margin-top:16px}
+.seg.usu{margin-top:8px}.seg.usu .sg{flex:none;height:38px;font-size:14px;font-weight:500;color:var(--mut);border-radius:999px;padding:0 14px}
+.recap{margin-top:16px;background:var(--bg);border-radius:10px;padding:10px 12px;font-size:14px}
+.recap:empty{display:none}
+.fm-act{display:flex;gap:10px;margin-top:18px}.fm-act .btn{height:48px}.fm-act .pri{flex:1}
+.btn.gris{background:var(--bg);color:var(--txt)}
+
 @media(max-width:760px){
+  .add{position:fixed;right:16px;bottom:calc(16px + env(safe-area-inset-bottom));z-index:6;width:58px;height:58px;padding:0;border-radius:50%;font-size:30px;font-weight:400;line-height:1;box-shadow:0 6px 18px rgba(0,0,0,.28)}
+  .add span{display:none}
+  main.adm-m{padding-bottom:90px}
   .cal{display:none}
   .cal-lg{margin-left:0;width:100%;flex-wrap:wrap}
   .agenda{display:flex;flex-direction:column;gap:8px}
@@ -172,6 +197,8 @@ const CONFIG = {
   TITRE: 'GPS',
   DESCRIPTIF: 'Gestion des Postes de Secours',
   SOUS_TITRE: 'Croix Blanche Strasbourg',
+  // Boutons de lieu du formulaire « Nouveau poste » : [texte du bouton, texte écrit dans le Sheet]
+  LIEUX: [['Zénith','Zénith Europe'], ['Halle Rhénus','Halle Rhénus']],
 };
 
 /* ═════════ Outils ═════════ */
@@ -181,7 +208,7 @@ const store = {
   del(k){ try{ localStorage.removeItem(k); }catch(e){} },
 };
 const KEY = 'postes_secours_session';
-const S = { vue:(store.get('gps_vue')||'liste'), mois:null, session:null, names:null, loginId:'', data:null, filtre:'tous', passes:false, q:'', open:null, busy:false, confirm:null };
+const S = { vue:(store.get('gps_vue')||'liste'), mois:null, session:null, names:null, loginId:'', data:null, filtre:'tous', passes:false, q:'', open:null, form:null, busy:false, confirm:null };
 const $app = document.getElementById('app');
 
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -301,6 +328,7 @@ const auth = () => ({ userId: S.session.userId, pin: S.session.pin });
 
 function handleErr(e){
   let m = (e && e.message) || String(e);
+  if(m === 'Action inconnue') m = 'Le script du Google Sheet n\'est pas à jour : remplace Code.gs et publie une nouvelle version.';
   if(m === 'Failed to fetch') m = 'Connexion impossible. Vérifie ton réseau.';
   if(m.startsWith('AUTH:')){ m = m.slice(5).trim(); toast(m,'err'); logout(); return; }
   toast(m,'err');
@@ -320,8 +348,9 @@ async function call(action, payload, okMsg, optimiste){
     const j = await api(action, Object.assign(auth(), payload || {}));
     setData(j.data);
     if(okMsg) toast(okMsg,'ok');
-  }catch(e){ S.data = JSON.parse(avant); handleErr(e); }
-  finally{ S.busy = false; $app.classList.remove('sync'); S.confirm = null; if(S.data) render(); }
+    return true;
+  }catch(e){ S.data = JSON.parse(avant); handleErr(e); return false; }
+  finally{ S.busy = false; $app.classList.remove('sync'); S.confirm = null; if(S.data && !S.form) render(); }
 }
 
 // Rafraîchit en arrière-plan sans bloquer l'écran
@@ -329,7 +358,7 @@ async function refreshSilencieux(){
   if(S.busy) return;
   $app.classList.add('sync');
   const sess = S.session;
-  try{ const j = await api('data', auth()); if(!S.busy && S.session === sess){ setData(j.data); render(); } }
+  try{ const j = await api('data', auth()); if(!S.busy && S.session === sess){ setData(j.data); if(!S.form) render(); } }
   catch(e){ if(S.session === sess) handleErr(e); }
   finally{ $app.classList.remove('sync'); }
 }
@@ -351,7 +380,7 @@ async function init(){
 }
 
 async function showLogin(){
-  S.data = null; S.open = null; document.body.classList.remove('lock');
+  S.data = null; S.open = null; S.form = null; document.body.classList.remove('lock');
   if(!S.names) S.names = store.get(KEY_NAMES);
   if(S.names){
     // Liste en mémoire : affichage immédiat, mise à jour discrète
@@ -393,8 +422,8 @@ function logout(){
 function render(){
   if(!S.data){ $app.innerHTML = loginHTML(); return; }
   const focusQ = document.activeElement && document.activeElement.id === 'q';
-  $app.innerHTML = mainHTML() + modalHTML();
-  document.body.classList.toggle('lock', !!S.open);
+  $app.innerHTML = mainHTML() + (S.form ? formHTML() : modalHTML());
+  document.body.classList.toggle('lock', !!(S.open || S.form));
   if(focusQ){ const q = document.getElementById('q'); q.focus(); q.setSelectionRange(q.value.length, q.value.length); }
 }
 
@@ -428,7 +457,7 @@ function mainHTML(){
       <button class="ghost" data-a="logout" title="Se déconnecter">⎋</button>
     </header>
     ${demoBanner()}
-    <main>
+    <main class="${u.admin?'adm-m':''}">
       <div class="toolbar">
         <div class="vues" role="group" aria-label="Affichage">
           <button class="vue ${S.vue==='liste'?'on':''}" data-a="vue" data-v="liste" aria-pressed="${S.vue==='liste'}">☰ Liste</button>
@@ -437,6 +466,7 @@ function mainHTML(){
         <div class="chips">${chip('tous','Tous les postes')}${chip('miens','Mes postes ('+nbMiens+')')}${chip('libres','Places libres')}</div>
         <input id="q" type="search" placeholder="Rechercher une activité, un lieu…" value="${esc(S.q)}">
         ${S.vue==='liste' ? `<label class="sw"><input type="checkbox" id="passes" ${S.passes?'checked':''}> Postes passés</label>` : ''}
+        ${u.admin ? '<button class="add" data-a="nouveau" aria-label="Ajouter un poste" title="Ajouter un poste">+<span> Ajouter un poste</span></button>' : ''}
       </div>
       ${S.vue==='liste' ? '<div class="thead grid"><div class="c-act">Activité</div><div class="c-lieu">Lieu</div><div class="c-date">Date</div><div class="c-hor">Horaire</div><div class="c-ins">Inscrits</div><div class="c-qta">Quotas</div><div class="c-go"></div></div>' : ''}
       <div id="list">${contenuHTML()}</div>
@@ -534,7 +564,7 @@ function listHTML(){
     const n = analyse(p).effectif, mine = isMine(p);
     const cls = n >= p.quota ? 'full' : n === 0 ? 'empty' : 'part';
     html += `<div class="row grid ${mine?'mine':''} ${isPast(p)?'past':''}" data-a="open" data-id="${esc(p.id)}">
-      <div class="c-act"><div class="act">${esc(p.activite)}${mine?'<span class="tag in">Inscrit·e</span>':''}${p.client?'<span class="tag cli">Client</span>':''}</div><div class="sub">${esc(p.ville)}</div></div>
+      <div class="c-act"><div class="act">${esc(p.activite)}${mine?'<span class="tag in">Inscrit·e</span>':''}${p.client?'<span class="tag cli">Client</span>':''}${fermeManuel(p)?`<span class="tag cl">${esc(p.statut)}</span>`:''}</div><div class="sub">${esc(p.ville)}</div></div>
       <div class="c-lieu">${esc(p.lieu)}</div>
       <div class="c-date">${esc(dateTxt(p))}</div>
       <div class="c-hor">${esc(p.horaire)}</div>
@@ -600,6 +630,10 @@ function modalHTML(){
         ${fnSelect('addFn', S.data.fonctions, 'PSE1')}
         <button class="btn pri" data-a="ajouter">Inscrire</button>
       </div>`}
+    </div>
+    <div class="box"><h3>Admin · statut du poste</h3>
+      <div class="seg">${segStatut('statut', statutNet(p.statut))}</div>
+      <p class="note" style="margin:8px 0 0">Fermé ou annulé : plus personne ne peut s'inscrire ni se retirer, sauf les admins.</p>
     </div>`;
   }
 
@@ -614,6 +648,90 @@ function modalHTML(){
     <div class="box">${self}</div>
     ${admin}
   </div></div>`;
+}
+
+/* ═════════ Nouveau poste (admins) ═════════ */
+const STATUTS = ['Ouvert','Fermé','Annulé'];
+const statutNet = s => /annul/i.test(s||'') ? 'Annulé' : /ferm/i.test(s||'') ? 'Fermé' : 'Ouvert';
+const segStatut = (action, actuel) => STATUTS.map(s =>
+  `<button type="button" class="sg ${s==='Fermé'?'st-f':s==='Annulé'?'st-a':''} ${s===actuel?'on':''}" data-a="${action}" data-v="${s}" aria-pressed="${s===actuel}">${s}</button>`).join('');
+const QUOTAS = [2,4,6,8], QUOTAS_PLUS = [10,12,14,16,18,20,24,28,32,36,40];
+
+// Les 3 horaires les plus fréquents parmi les postes existants
+function horairesUsuels(){
+  const n = {};
+  S.data.postes.forEach(p => {
+    const m = String(p.horaire||'').match(/^(\d{1,2}):(\d{2})\s*-\s*(\d{1,2}):(\d{2})$/);
+    if(m){ const k = m[1].padStart(2,'0')+':'+m[2]+'-'+m[3].padStart(2,'0')+':'+m[4]; n[k] = (n[k]||0)+1; }
+  });
+  return Object.keys(n).sort((a,b) => n[b]-n[a] || a.localeCompare(b)).slice(0,3);
+}
+const nouveauForm = () => ({activite:'', lieu:'', autreLieu:false, date:'', debut:'', fin:'', quota:0, statut:'Ouvert', usuels:horairesUsuels()});
+
+function lendemain(iso){ const [y,m,d] = iso.split('-').map(Number); return isoLocal(new Date(y, m-1, d+1)); }
+function recapHTML(f){
+  if(!f.debut || !f.fin) return '';
+  if(f.debut === f.fin) return '<span class="warn">L\'heure de fin doit être différente de l\'heure de début.</span>';
+  const min = t => { const [h,m] = t.split(':').map(Number); return h*60+m; };
+  const nuit = f.fin < f.debut, duree = min(f.fin) - min(f.debut) + (nuit ? 1440 : 0);
+  const dureeTxt = Math.floor(duree/60) + ' h' + (duree%60 ? ' ' + String(duree%60).padStart(2,'0') : '');
+  const jour = f.date ? esc(fmtDate(nuit ? lendemain(f.date) : f.date)) : (nuit ? 'le lendemain' : 'le même jour');
+  return `Fin : <b>${jour} à ${esc(f.fin)}</b> · durée ${dureeTxt}` + (f.date && f.date < today() ? '<br><span class="warn">Attention, cette date est déjà passée.</span>' : '');
+}
+
+function formHTML(){
+  const f = S.form;
+  return `<div class="overlay"><div class="modal fm" role="dialog" aria-modal="true" aria-labelledby="fm-t">
+    <button class="close" data-a="form-close" aria-label="Fermer">×</button>
+    <h2 id="fm-t">Nouveau poste</h2>
+    <label for="f-activite">Activité</label>
+    <input id="f-activite" data-f="activite" maxlength="150" autocomplete="off" placeholder="Ex. : Concert, match de basket…" value="${esc(f.activite)}">
+    <div class="lb">Lieu</div>
+    <div class="seg">${CONFIG.LIEUX.map(l => `<button type="button" class="sg" data-a="f-set" data-k="lieu" data-v="${esc(l[1])}">${esc(l[0])}</button>`).join('')}<button type="button" class="sg" id="f-autre" data-a="f-autre">Autre lieu</button></div>
+    <input id="f-lieu" data-f="lieu" maxlength="150" autocomplete="off" aria-label="Autre lieu" placeholder="Écris le lieu ici" value="${esc(f.lieu)}" hidden>
+    <label for="f-date">Date de début</label>
+    <input id="f-date" data-f="date" type="date" value="${esc(f.date)}">
+    <div class="hh">
+      <div><label for="f-debut">Heure de début</label><input id="f-debut" data-f="debut" type="time" value="${esc(f.debut)}"></div>
+      <div><label for="f-fin">Heure de fin</label><input id="f-fin" data-f="fin" type="time" value="${esc(f.fin)}"></div>
+    </div>
+    ${f.usuels.length ? `<div class="seg usu" role="group" aria-label="Horaires habituels">${f.usuels.map(h => `<button type="button" class="sg" data-a="f-horaire" data-v="${h}">${h.replace('-',' – ')}</button>`).join('')}</div>` : ''}
+    <div class="recap" id="f-recap" aria-live="polite"></div>
+    <div class="lb">Secouristes requis</div>
+    <div class="seg">${QUOTAS.map(q => `<button type="button" class="sg" data-a="f-set" data-k="quota" data-v="${q}">${q}</button>`).join('')}
+      <select id="f-plus" aria-label="Plus de 8 secouristes"><option value="">Plus…</option>${QUOTAS_PLUS.map(q => `<option>${q}</option>`).join('')}</select></div>
+    <div class="lb">Statut</div>
+    <div class="seg">${STATUTS.map(s => `<button type="button" class="sg ${s==='Fermé'?'st-f':s==='Annulé'?'st-a':''}" data-a="f-set" data-k="statut" data-v="${s}">${s}</button>`).join('')}</div>
+    <div class="fm-act"><button class="btn gris" data-a="form-close">Annuler</button><button class="btn pri" id="f-ok" data-a="f-ok">Ajouter le poste</button></div>
+  </div></div>`;
+}
+// Met à jour boutons et récapitulatif sans redessiner les champs (le clavier du téléphone reste ouvert)
+function majForm(){
+  const f = S.form; if(!f) return;
+  document.querySelectorAll('.fm [data-a="f-set"]').forEach(b => {
+    const on = String(f[b.dataset.k]) === b.dataset.v && !(b.dataset.k === 'lieu' && f.autreLieu);
+    b.classList.toggle('on', on); b.setAttribute('aria-pressed', on);
+  });
+  document.querySelectorAll('.fm [data-a="f-horaire"]').forEach(b => b.classList.toggle('on', b.dataset.v === f.debut+'-'+f.fin));
+  const autre = document.getElementById('f-autre');
+  autre.classList.toggle('on', f.autreLieu); autre.setAttribute('aria-pressed', f.autreLieu);
+  document.getElementById('f-lieu').hidden = !f.autreLieu;
+  const plus = document.getElementById('f-plus');
+  plus.value = QUOTAS_PLUS.includes(f.quota) ? String(f.quota) : '';
+  plus.classList.toggle('on', !!plus.value);
+  document.getElementById('f-recap').innerHTML = recapHTML(f);
+}
+function fermerForm(){ S.form = null; render(); }
+async function envoyerForm(){
+  const f = S.form;
+  const manque = !f.activite.trim() ? ['activite','Indique l\'activité'] : !f.lieu.trim() ? ['lieu','Indique le lieu'] : !f.date ? ['date','Choisis la date'] :
+    !f.debut ? ['debut','Indique l\'heure de début'] : !f.fin || f.fin === f.debut ? ['fin','Vérifie l\'heure de fin'] : !f.quota ? ['plus','Choisis le nombre de secouristes requis'] : null;
+  if(manque){ toast(manque[1],'err'); document.getElementById('f-'+manque[0]).focus(); return; }
+  const ok = document.getElementById('f-ok'); ok.disabled = true; ok.textContent = 'Enregistrement…';
+  const {activite, lieu, date, debut, fin, quota, statut} = f;
+  if(await call('ajouterPoste', {activite:activite.trim(), lieu:lieu.trim(), date, debut, fin, quota, statut}, 'Poste ajouté : ' + activite.trim())){
+    S.mois = date.slice(0,7); fermerForm();
+  } else if(S.form){ ok.disabled = false; ok.textContent = 'Ajouter le poste'; } // la saisie est conservée
 }
 
 /* ═════════ Événements ═════════ */
@@ -631,6 +749,30 @@ $app.addEventListener('click', e => {
     case 'vue': S.vue = el.dataset.v; store.set('gps_vue', S.vue); render(); break;
     case 'mois': { const n = +el.dataset.v; S.mois = n === 0 ? today().slice(0,7) : decalerMois(S.mois || today().slice(0,7), n); rafraichirContenu(); break; }
     case 'open': S.open = el.dataset.id; S.confirm = null; render(); break;
+    case 'nouveau': S.form = nouveauForm(); S.open = null; S.confirm = null; render(); majForm(); break;
+    case 'form-close': if(!S.busy) fermerForm(); break;
+    case 'f-ok': envoyerForm(); break;
+    case 'f-set': {
+      const k = el.dataset.k; S.form[k] = k === 'quota' ? +el.dataset.v : el.dataset.v;
+      if(k === 'lieu') S.form.autreLieu = false;
+      majForm(); break;
+    }
+    case 'f-autre': {
+      const champ = document.getElementById('f-lieu');
+      if(!S.form.autreLieu){ S.form.autreLieu = true; S.form.lieu = champ.value; }
+      majForm(); champ.focus(); break;
+    }
+    case 'f-horaire': {
+      [S.form.debut, S.form.fin] = el.dataset.v.split('-');
+      document.getElementById('f-debut').value = S.form.debut; document.getElementById('f-fin').value = S.form.fin;
+      majForm(); break;
+    }
+    case 'statut': {
+      const id = S.open, st = el.dataset.v;
+      if(statutNet(S.data.postes.find(p => p.id === id).statut) === st) break;
+      call('statut', {posteId:id, statut:st}, 'Statut modifié : ' + st, d => { d.postes.find(p => p.id === id).statut = st; });
+      break;
+    }
     case 'close': case 'close-bg': S.open = null; S.confirm = null; render(); break;
     case 'inscrire': {
       const u = S.data.user, id = S.open;
@@ -663,7 +805,9 @@ $app.addEventListener('click', e => {
 
 $app.addEventListener('change', e => {
   const t = e.target;
-  if(t.id === 'who'){ S.loginId = t.value; render(); const p = document.getElementById('pin'); if(p) p.focus(); }
+  if(t.id === 'f-plus'){ S.form.quota = +t.value || 0; majForm(); }
+  else if(t.dataset.f){ S.form[t.dataset.f] = t.value; majForm(); }
+  else if(t.id === 'who'){ S.loginId = t.value; render(); const p = document.getElementById('pin'); if(p) p.focus(); }
   else if(t.id === 'passes'){ S.passes = t.checked; rafraichirContenu(); }
   else if(t.id === 'mois'){ S.mois = t.value; rafraichirContenu(); }
   else if(t.dataset.a === 'fonction'){
@@ -679,6 +823,7 @@ $app.addEventListener('change', e => {
 });
 
 $app.addEventListener('input', e => {
+  if(e.target.dataset.f && S.form){ S.form[e.target.dataset.f] = e.target.value; majForm(); }
   if(e.target.id === 'q'){ S.q = e.target.value; rafraichirContenu(); }
 });
 
@@ -746,6 +891,14 @@ const Demo = (() => {
       } else if(b.action === 'fonction'){
         if(!u.admin) throw new Error('Réservé aux admins.');
         const r = ins.find(i => i.posteId === p.id && i.secId === cibleId); if(r) r.fonction = b.fonction;
+      } else if(b.action === 'statut'){
+        if(!u.admin) throw new Error('Réservé aux admins.');
+        p.statut = b.statut;
+      } else if(b.action === 'ajouterPoste'){
+        if(!u.admin) throw new Error('Réservé aux admins.');
+        const id = 'DEMO' + (postes.length + 1);
+        postes.push({formation:/RECYCLAGE|FORMATION|PICF|STAGE/i.test(b.activite), id, ref:id, activite:b.activite, ville:'', lieu:b.lieu,
+          dateDebut:b.date, dateFin:b.fin < b.debut ? lendemain(b.date) : b.date, horaire:b.debut+'-'+b.fin, quota:b.quota, client:false, statut:b.statut, infos:''});
       }
       return {ok:true, data:data(u)};
     }catch(e){ return {ok:false, error:e.message}; }
